@@ -1,0 +1,720 @@
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUpFromLine,
+  Camera,
+  Check,
+  CloudFog,
+  Mountain,
+  ShieldAlert,
+  Sparkles,
+  Trash2,
+  Truck,
+  Upload,
+  Users,
+  Volume2,
+  Zap,
+} from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import type { ChangeEvent, ComponentType, DragEvent } from 'react'
+import { useNavigate } from 'react-router-dom'
+import {
+  buildHazardsFromCategories,
+  GMC_DEPARTMENTS,
+  HAZARD_PROMPTS,
+  SITE_LOCATIONS,
+} from '../data/hazardLibrary'
+import { evaluateHazardRating, summarizeAssessmentHazards } from '../data/riskMatrixRules'
+import {
+  generateControlsAndToolboxTalk,
+  scanPhotoForHazards,
+} from '../services/geminiService'
+import type { HazardCategory, HazardItem, SiteLocation, TakeFiveAssessment } from '../types'
+import { compressImageFile } from '../utils/imageUtils'
+import {
+  clearDraft,
+  generateReferenceCode,
+  loadAssessments,
+  loadDraft,
+  saveDraft,
+  upsertAssessment,
+} from '../utils/storage'
+
+const CATEGORY_ICONS: Record<HazardCategory, ComponentType<{ className?: string }>> = {
+  'Energy Sources': ShieldAlert,
+  'Moving Vehicles': Truck,
+  'Ground Conditions': Mountain,
+  Dust: CloudFog,
+  Noise: Volume2,
+  'Working at Height': ArrowUpFromLine,
+  'Electrical Work': Zap,
+  'Nearby People': Users,
+}
+
+const STEPS = [
+  { id: 1, title: 'Context', subtitle: 'Site & task' },
+  { id: 2, title: 'Hazards', subtitle: 'Quick prompts' },
+  { id: 3, title: 'Photo & Notes', subtitle: 'Scan & review' },
+] as const
+
+export function NewTakeFive() {
+  const navigate = useNavigate()
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const cameraInputRef = useRef<HTMLInputElement>(null)
+
+  const initialDraft = loadDraft()
+  const [step, setStep] = useState<1 | 2 | 3>(1)
+  const [startedAt] = useState<string>(() => initialDraft?.startedAt ?? new Date().toISOString())
+
+  const [department, setDepartment] = useState(initialDraft?.department ?? GMC_DEPARTMENTS[1])
+  const [location, setLocation] = useState<SiteLocation>(initialDraft?.location ?? 'Haul Road')
+  const [shift, setShift] = useState<'Day Shift' | 'Night Shift'>(
+    initialDraft?.shift ?? 'Day Shift',
+  )
+  const [crewLead, setCrewLead] = useState(initialDraft?.crewLead ?? '')
+  const [task, setTask] = useState(initialDraft?.task ?? '')
+  const [equipment, setEquipment] = useState(initialDraft?.equipment ?? '')
+
+  const [selectedCategories, setSelectedCategories] = useState<HazardCategory[]>(
+    initialDraft?.selectedCategories ?? [],
+  )
+  const [notes, setNotes] = useState(initialDraft?.notes ?? '')
+  const [photoDataUrl, setPhotoDataUrl] = useState<string | undefined>(initialDraft?.photoDataUrl)
+  const [photoBase64, setPhotoBase64] = useState<string>('')
+  const [photoMimeType, setPhotoMimeType] = useState<string>('image/jpeg')
+  const [photoFileName, setPhotoFileName] = useState<string | undefined>(
+    initialDraft?.photoFileName,
+  )
+
+  const [dragActive, setDragActive] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+
+  useEffect(() => {
+    saveDraft({
+      department,
+      location,
+      task,
+      equipment,
+      shift,
+      crewLead,
+      selectedCategories,
+      notes,
+      photoDataUrl,
+      photoFileName,
+      startedAt,
+    })
+  }, [
+    department,
+    location,
+    task,
+    equipment,
+    shift,
+    crewLead,
+    selectedCategories,
+    notes,
+    photoDataUrl,
+    photoFileName,
+    startedAt,
+  ])
+
+  function applyTyreDemoPreset() {
+    setDepartment('Heavy Equipment Maintenance')
+    setLocation('Haul Road')
+    setShift('Day Shift')
+    setCrewLead('Kwame Mensah')
+    setTask('Rear inner tyre change on haul truck near active haul lane')
+    setEquipment('CAT 777 Dump Truck (#HT-14)')
+    setSelectedCategories(['Energy Sources', 'Moving Vehicles', 'Ground Conditions', 'Dust'])
+    setNotes('Truck stopped on south haul ramp shoulder. Active dump trucks passing nearby.')
+    setError(null)
+  }
+
+  function toggleCategory(category: HazardCategory) {
+    setSelectedCategories((prev) =>
+      prev.includes(category) ? prev.filter((item) => item !== category) : [...prev, category],
+    )
+    setError(null)
+  }
+
+  async function processPhotoFile(file: File | undefined) {
+    if (!file) return
+    if (!file.type.startsWith('image/')) {
+      setError('Please select a valid image file (JPG, PNG, or WebP).')
+      return
+    }
+    try {
+      setError(null)
+      const compressed = await compressImageFile(file)
+      setPhotoDataUrl(compressed.dataUrl)
+      setPhotoBase64(compressed.base64)
+      setPhotoMimeType(compressed.mimeType)
+      setPhotoFileName(file.name)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to process image.')
+    }
+  }
+
+  function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+    void processPhotoFile(event.target.files?.[0])
+    event.target.value = ''
+  }
+
+  function handleDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault()
+    setDragActive(false)
+    void processPhotoFile(event.dataTransfer.files?.[0])
+  }
+
+  function removePhoto() {
+    setPhotoDataUrl(undefined)
+    setPhotoBase64('')
+    setPhotoFileName(undefined)
+  }
+
+  function validateStep1(): boolean {
+    if (!department.trim() || !task.trim() || !equipment.trim() || !crewLead.trim()) {
+      setError('Please complete Department, Crew Lead, Task, and Equipment before continuing.')
+      return false
+    }
+    return true
+  }
+
+  function validateStep2(): boolean {
+    if (selectedCategories.length === 0) {
+      setError('Select at least one hazard prompt card that applies to this task.')
+      return false
+    }
+    return true
+  }
+
+  function handleNext() {
+    setError(null)
+    if (step === 1 && !validateStep1()) return
+    if (step === 2 && !validateStep2()) return
+    setStep((prev) => (prev === 1 ? 2 : 3))
+  }
+
+  async function handleSubmit() {
+    setError(null)
+    if (!validateStep1()) {
+      setStep(1)
+      return
+    }
+    if (!validateStep2()) {
+      setStep(2)
+      return
+    }
+
+    setSubmitting(true)
+    try {
+      const id = `gmc-${Date.now()}`
+      const existingCount = loadAssessments().length
+      const promptHazards = buildHazardsFromCategories(selectedCategories, task, location, id)
+
+      let aiHazards: HazardItem[] = []
+      let aiScanUsed = false
+      let aiScanFallback = false
+
+      if (photoDataUrl) {
+        aiScanUsed = true
+        const base64 = photoBase64 || photoDataUrl.split(',')[1] || ''
+        const scanResult = await scanPhotoForHazards({
+          base64Image: base64,
+          mimeType: photoMimeType,
+          task: task.trim(),
+          location,
+          equipment: equipment.trim(),
+          selectedCategories,
+          notes: notes.trim(),
+        })
+        aiScanFallback = scanResult.usedFallback
+        aiHazards = scanResult.hazards.map((detected, index) => {
+          const evaluated = evaluateHazardRating(
+            detected.suggestedLikelihood,
+            detected.suggestedSeverity,
+          )
+          return {
+            id: `${id}-ai-${index + 1}`,
+            title: detected.title,
+            category: detected.category,
+            likelihood: evaluated.likelihood,
+            severity: evaluated.severity,
+            score: evaluated.score,
+            riskLevel: evaluated.riskLevel,
+            reason: detected.reason,
+            source: 'ai-photo',
+            reviewStatus: 'pending',
+          }
+        })
+      }
+
+      const allHazards = [...aiHazards, ...promptHazards]
+      const generated = await generateControlsAndToolboxTalk({
+        task: task.trim(),
+        location,
+        equipment: equipment.trim(),
+        selectedCategories,
+        hazards: allHazards,
+      })
+
+      const completedAt = new Date().toISOString()
+      const durationSeconds = Math.max(
+        30,
+        Math.round((new Date(completedAt).getTime() - new Date(startedAt).getTime()) / 1000),
+      )
+      const summary = summarizeAssessmentHazards(allHazards, false)
+
+      const assessment: TakeFiveAssessment = {
+        id,
+        referenceCode: generateReferenceCode(existingCount),
+        department: department.trim(),
+        location,
+        task: task.trim(),
+        equipment: equipment.trim(),
+        shift,
+        crewLead: crewLead.trim(),
+        notes: notes.trim(),
+        selectedCategories,
+        photoDataUrl,
+        photoFileName,
+        hazards: allHazards,
+        controls: generated.controls,
+        controlsSource: generated.usedFallback ? 'library' : 'gemini',
+        toolboxTalk: generated.toolboxTalk,
+        status: summary.status,
+        highestConfirmedLevel: summary.highestConfirmedLevel,
+        highestConfirmedScore: summary.highestConfirmedScore,
+        stopWorkTriggered: summary.stopWorkTriggered,
+        startedAt,
+        completedAt,
+        completionDurationSeconds: durationSeconds,
+        aiScanUsed,
+        aiScanFallback,
+      }
+
+      upsertAssessment(assessment)
+      clearDraft()
+      navigate(`/assessments/${assessment.id}`)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to create Take Five assessment.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-3xl space-y-5 sm:space-y-6">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+            Start New Take Five
+          </h1>
+          <p className="mt-0.5 text-xs text-slate-600 sm:text-sm">
+            Complete in under 3 minutes before starting work at GMC Nsuta.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={applyTyreDemoPreset}
+          className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-gmc-navy-border bg-gmc-navy-soft px-3 py-2 text-xs font-semibold text-gmc-navy transition-colors hover:bg-[#d7e5f2] sm:w-auto"
+        >
+          <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          Load Tyre-Change Demo
+        </button>
+      </div>
+
+      {/* Stepper */}
+      <ol className="grid grid-cols-3 gap-2 rounded-xl border border-slate-200 bg-white p-2 sm:gap-3 sm:p-3">
+        {STEPS.map((item) => {
+          const isCurrent = step === item.id
+          const isCompleted = step > item.id
+          return (
+            <li key={item.id}>
+              <button
+                type="button"
+                onClick={() => {
+                  setError(null)
+                  if (item.id < step) setStep(item.id)
+                  else if (item.id === 2 && validateStep1()) setStep(2)
+                  else if (item.id === 3 && validateStep1() && validateStep2()) setStep(3)
+                }}
+                className={`flex min-h-12 w-full items-center gap-2 rounded-lg px-2 py-2 text-left transition-colors sm:px-3 ${
+                  isCurrent
+                    ? 'bg-gmc-dark text-white'
+                    : isCompleted
+                      ? 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                      : 'bg-slate-50 text-slate-500'
+                }`}
+              >
+                <span
+                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                    isCurrent
+                      ? 'bg-gmc-navy text-white'
+                      : isCompleted
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-slate-200 text-slate-600'
+                  }`}
+                >
+                  {isCompleted ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : item.id}
+                </span>
+                <span className="min-w-0">
+                  <span className="block truncate text-xs font-bold sm:text-sm">{item.title}</span>
+                  <span
+                    className={`hidden truncate text-[11px] sm:block ${
+                      isCurrent ? 'text-slate-300' : 'text-slate-500'
+                    }`}
+                  >
+                    {item.subtitle}
+                  </span>
+                </span>
+              </button>
+            </li>
+          )
+        })}
+      </ol>
+
+      {error ? (
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-800"
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" aria-hidden="true" />
+          <p>{error}</p>
+        </div>
+      ) : null}
+
+      {/* Form Card */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-6">
+        {step === 1 ? (
+          <div className="space-y-5">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">1. Job Context</h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Tell us where the work is happening and what equipment is involved.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <label className="block space-y-1.5">
+                <span className="text-xs font-semibold text-slate-700">Department *</span>
+                <select
+                  value={department}
+                  onChange={(e) => setDepartment(e.target.value)}
+                  className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-gmc-navy focus:ring-2 focus:ring-gmc-navy/20 focus:outline-none"
+                >
+                  {GMC_DEPARTMENTS.map((dept) => (
+                    <option key={dept} value={dept}>
+                      {dept}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block space-y-1.5">
+                <span className="text-xs font-semibold text-slate-700">Crew Lead / Name *</span>
+                <input
+                  type="text"
+                  value={crewLead}
+                  onChange={(e) => {
+                    setCrewLead(e.target.value)
+                    setError(null)
+                  }}
+                  placeholder="e.g. Kwame Mensah"
+                  className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-gmc-navy focus:ring-2 focus:ring-gmc-navy/20 focus:outline-none"
+                />
+              </label>
+            </div>
+
+            <div className="space-y-2">
+              <span className="block text-xs font-semibold text-slate-700">Location *</span>
+              <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 sm:grid-cols-3">
+                {SITE_LOCATIONS.map((site) => {
+                  const active = location === site.id
+                  return (
+                    <button
+                      key={site.id}
+                      type="button"
+                      onClick={() => setLocation(site.id)}
+                      className={`min-h-14 rounded-xl border p-3 text-left transition-all ${
+                        active
+                          ? 'border-gmc-navy bg-gmc-navy-soft ring-1 ring-gmc-navy'
+                          : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
+                      }`}
+                    >
+                      <span className="block text-sm font-bold text-slate-900">{site.label}</span>
+                      <span className="mt-0.5 block text-[11px] leading-tight text-slate-500">
+                        {site.description}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <span className="block text-xs font-semibold text-slate-700">Shift</span>
+              <div className="grid grid-cols-2 gap-2">
+                {(['Day Shift', 'Night Shift'] as const).map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    onClick={() => setShift(option)}
+                    className={`min-h-11 rounded-xl border text-sm font-semibold transition-colors ${
+                      shift === option
+                        ? 'border-gmc-dark bg-gmc-dark text-white'
+                        : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    {option}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <label className="block space-y-1.5">
+              <span className="text-xs font-semibold text-slate-700">Task Description *</span>
+              <input
+                type="text"
+                value={task}
+                onChange={(e) => {
+                  setTask(e.target.value)
+                  setError(null)
+                }}
+                placeholder="e.g. Rear inner tyre change on haul truck near active haul lane"
+                className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-gmc-navy focus:ring-2 focus:ring-gmc-navy/20 focus:outline-none"
+              />
+            </label>
+
+            <label className="block space-y-1.5">
+              <span className="text-xs font-semibold text-slate-700">Equipment / Asset ID *</span>
+              <input
+                type="text"
+                value={equipment}
+                onChange={(e) => {
+                  setEquipment(e.target.value)
+                  setError(null)
+                }}
+                placeholder="e.g. CAT 777 Dump Truck (#HT-14)"
+                className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-gmc-navy focus:ring-2 focus:ring-gmc-navy/20 focus:outline-none"
+              />
+            </label>
+          </div>
+        ) : null}
+
+        {step === 2 ? (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h2 className="text-base font-bold text-slate-900">2. Quick Hazard Prompts</h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Tap every hazard you can see or expect during this task.
+                </p>
+              </div>
+              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                {selectedCategories.length} selected
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
+              {HAZARD_PROMPTS.map((prompt) => {
+                const Icon = CATEGORY_ICONS[prompt.category]
+                const active = selectedCategories.includes(prompt.category)
+                return (
+                  <button
+                    key={prompt.category}
+                    type="button"
+                    onClick={() => toggleCategory(prompt.category)}
+                    className={`flex min-h-20 items-start gap-3 rounded-xl border p-3.5 text-left transition-all active:scale-[0.99] ${
+                      active
+                        ? 'border-gmc-navy bg-gmc-navy-soft ring-1 ring-gmc-navy'
+                        : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    <span
+                      className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${
+                        active ? 'bg-gmc-navy text-white' : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      <Icon className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-bold text-slate-900">{prompt.category}</span>
+                        {active ? (
+                          <Check className="h-4 w-4 shrink-0 text-gmc-navy" aria-hidden="true" />
+                        ) : null}
+                      </span>
+                      <span className="mt-0.5 block text-xs leading-snug text-slate-500">
+                        {prompt.shortPrompt}
+                      </span>
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        ) : null}
+
+        {step === 3 ? (
+          <div className="space-y-5">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">
+                3. Work-Area Photo &amp; Field Notes
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Optional: add a photo for hazard scanning. All detected hazards remain pending until
+                you tap Confirm or Reject.
+              </p>
+            </div>
+
+            {photoDataUrl ? (
+              <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+                <div className="relative aspect-video w-full bg-slate-900">
+                  <img
+                    src={photoDataUrl}
+                    alt="Uploaded work area preview"
+                    className="h-full w-full object-contain"
+                  />
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 p-3">
+                  <p className="truncate text-xs font-medium text-slate-700">
+                    {photoFileName ?? 'Work-area photo ready'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={removePhoto}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 text-xs font-semibold text-red-700 hover:bg-red-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Remove
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault()
+                  setDragActive(true)
+                }}
+                onDragLeave={() => setDragActive(false)}
+                onDrop={handleDrop}
+                className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed p-6 text-center transition-colors sm:p-8 ${
+                  dragActive
+                    ? 'border-gmc-navy bg-gmc-navy-soft'
+                    : 'border-slate-300 bg-slate-50/70'
+                }`}
+              >
+                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-slate-600 shadow-xs">
+                  <Upload className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <p className="mt-3 text-sm font-semibold text-slate-900">
+                  Drop a photo here or capture on mobile
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Automatically resized to fit browser storage
+                </p>
+
+                <div className="mt-4 grid w-full max-w-sm grid-cols-1 gap-2 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={() => cameraInputRef.current?.click()}
+                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800"
+                  >
+                    <Camera className="h-4 w-4" aria-hidden="true" />
+                    Take Photo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-800 hover:bg-slate-100"
+                  >
+                    <Upload className="h-4 w-4" aria-hidden="true" />
+                    Choose File
+                  </button>
+                </div>
+
+                <input
+                  ref={cameraInputRef}
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={handleFileChange}
+                  className="hidden"
+                />
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleFileChange}
+                  className="hidden"
+                />
+              </div>
+            )}
+
+            <label className="block space-y-1.5">
+              <span className="text-xs font-semibold text-slate-700">Short Field Notes</span>
+              <textarea
+                rows={3}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Weather, traffic density, ground condition, or radio channel details..."
+                className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-gmc-navy focus:ring-2 focus:ring-gmc-navy/20 focus:outline-none"
+              />
+            </label>
+
+            <div className="rounded-xl bg-slate-50 p-3.5 text-xs text-slate-600">
+              <p className="font-semibold text-slate-900">Summary ready to submit:</p>
+              <p className="mt-1">
+                {location} · {task || 'No task yet'} · {selectedCategories.length} hazard prompt(s)
+                {photoDataUrl ? ' · Photo attached' : ''}
+              </p>
+            </div>
+          </div>
+        ) : null}
+
+        {/* Wizard Navigation Footer */}
+        <div className="mt-6 flex flex-col-reverse gap-2.5 border-t border-slate-200 pt-5 sm:flex-row sm:items-center sm:justify-between">
+          {step > 1 ? (
+            <button
+              type="button"
+              onClick={() => {
+                setError(null)
+                setStep((prev) => (prev === 3 ? 2 : 1))
+              }}
+              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-5 text-sm font-semibold text-slate-800 hover:bg-slate-50 sm:w-auto"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              Back
+            </button>
+          ) : (
+            <div className="hidden sm:block" />
+          )}
+
+          {step < 3 ? (
+            <button
+              type="button"
+              onClick={handleNext}
+              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-gmc-dark px-6 text-sm font-bold text-white hover:bg-black sm:w-auto"
+            >
+              Next Step
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => void handleSubmit()}
+              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-gmc-navy px-6 text-sm font-bold text-white shadow-xs hover:bg-gmc-navy-dark disabled:opacity-60 sm:w-auto"
+            >
+              <Check className="h-4 w-4" aria-hidden="true" />
+              {submitting ? 'Building Risk Assessment...' : 'Generate Assessment'}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,36 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  /* Official GMC brand palette extracted from ghamang.com.gh */
+  --color-gmc-dark: #222222;
+  --color-gmc-black: #000000;
+  --color-gmc-white: #ffffff;
+  --color-gmc-navy: #00386d;
+  --color-gmc-navy-dark: #00284e;
+  --color-gmc-navy-soft: #e6eef5;
+  --color-gmc-navy-border: #b3c9dd;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    overflow-x: clip;
+  }
+
+  body {
+    margin: 0;
+    background-color: #f4f5f7;
+    color: #222222;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
