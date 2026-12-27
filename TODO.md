@@ -49,3 +49,19 @@ My project is already initialized with **React, Vite, Tailwind CSS, and `react-r
 ## Phase 4: Demo Prep & Deployment
 - [ ] Test the full **tyre changing near a haul road** scenario end-to-end on mobile (confirm hazards → Stop-Work flag → Toolbox Talk → Supervisor Approve → PDF export).
 - [ ] Push to GitHub and deploy live on **Vercel** with `VITE_GEMINI_API_KEY` set in Environment Variables.
+
+## Phase 5: Server-Side Persistence & Authentication
+- [ ] **Server-Side Persistence & User Accounts (Supabase / Firebase Auth):** Replace or supplement `localStorage` persistence with **Supabase Auth + PostgreSQL** so workers and supervisors can log in from any phone or laptop and every Take Five assessment stays synced securely.
+- [ ] **Strict Data Isolation (Row-Level Security):** Add **Supabase Row-Level Security (RLS)** policies so crews can only access their own drafts and appropriate assessments, while supervisors and H&S administrators can view assessments for their department.
+- [ ] **Protected Routes & Clear Auth Errors:** Redirect signed-out visitors to the login page and show clear validation errors for wrong passwords, empty fields, duplicate accounts, and other authentication failures.
+
+
+Recommended Implementation Order
+Shared design primitives and typography
+Dashboard status hero
+Wizard sticky navigation and inline validation
+Hazard review progress and filtering
+Enhanced supervisor sign-off
+Loading, toast, and empty states
+Login/authentication screens
+Final responsive visual QA
