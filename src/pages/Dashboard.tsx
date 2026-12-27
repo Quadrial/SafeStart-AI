@@ -4,7 +4,9 @@ import {
   ClipboardCheck,
   Clock,
   FileCheck2,
+  MapPin,
   PlusCircle,
+  Sun,
 } from 'lucide-react'
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
@@ -98,6 +100,43 @@ export function Dashboard() {
           <span>Start New Take Five</span>
         </Link>
       </div>
+
+      <section className="ui-enter grid gap-3 rounded-2xl border border-gmc-navy-border bg-gmc-dark p-4 text-white shadow-sm sm:grid-cols-[1fr_auto] sm:items-center sm:p-5">
+        <div className="flex items-start gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10 text-[#9bc2e3]">
+            <Sun className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#9bc2e3]">
+              Operations Status
+            </p>
+            <p className="mt-1 text-sm font-bold sm:text-base">
+              {stats.openHighCritical > 0
+                ? `${stats.openHighCritical} open high/critical safety action${stats.openHighCritical === 1 ? '' : 's'}`
+                : 'No open high or critical safety actions'}
+            </p>
+            <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-white/70">
+              <span className="inline-flex items-center gap-1">
+                <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                {assessments[0]?.location ?? 'GMC Nsuta'}
+              </span>
+              <span>{assessments[0]?.shift ?? 'Current shift'}</span>
+            </p>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+          <div className="rounded-xl bg-white/8 px-3 py-2 text-center">
+            <p className="text-lg font-bold text-amber-300">{stats.pendingApproval}</p>
+            <p className="text-[10px] uppercase tracking-wide text-white/65">Pending</p>
+          </div>
+          <Link
+            to="/take-five/new"
+            className="inline-flex min-h-12 items-center justify-center rounded-xl bg-white px-4 text-xs font-bold text-gmc-navy shadow-xs transition-colors hover:bg-gmc-navy-soft"
+          >
+            Start Safety Check
+          </Link>
+        </div>
+      </section>
 
       {/* KPI Grid — 1 col on ultra-narrow (<360px), 2 cols on mobile/tablet, 4 cols on desktop */}
       <section className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 lg:grid-cols-4 lg:gap-4">

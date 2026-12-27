@@ -13,6 +13,7 @@ import { Link, useParams } from 'react-router-dom'
 import { HazardCard } from '../components/HazardCard'
 import { RiskBadge, StatusBadge } from '../components/RiskBadge'
 import { RiskMatrix } from '../components/RiskMatrix'
+import { FeedbackNotice } from '../components/UiStates'
 import { HAZARD_PROMPTS } from '../data/hazardLibrary'
 import { evaluateHazardRating } from '../data/riskMatrixRules'
 import type {
@@ -77,6 +78,7 @@ export function AssessmentDetail() {
   const [activeTab, setActiveTab] = useState<'controls' | 'toolbox'>('controls')
   const [supervisorName, setSupervisorName] = useState<string>(() => assessment?.supervisorName ?? '')
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'warn'; text: string } | null>(null)
+  const [hazardFilter, setHazardFilter] = useState<'all' | HazardReviewStatus>('all')
 
   const [showAddHazard, setShowAddHazard] = useState(false)
   const [newTitle, setNewTitle] = useState('')
@@ -256,7 +258,7 @@ export function AssessmentDetail() {
       {assessment.stopWorkTriggered ? (
         <div
           role="alert"
-          className="flex items-start gap-3 rounded-xl border border-red-700 bg-red-600 p-4 text-white shadow-sm sm:p-5"
+          className="ui-enter flex items-start gap-3 rounded-xl border border-red-700 bg-red-600 p-4 text-white shadow-sm sm:p-5"
         >
           <AlertOctagon className="mt-0.5 h-6 w-6 shrink-0" aria-hidden="true" />
           <div className="min-w-0">
@@ -264,26 +266,39 @@ export function AssessmentDetail() {
               Stop-Work Alert Active
             </p>
             <p className="mt-1 text-xs leading-relaxed text-red-50 sm:text-sm">
-              Confirmed High or Critical hazard detected (highest score:{' '}
-              <span className="font-bold">{assessment.highestConfirmedScore}/25</span>). Stop work
-              immediately, apply higher-order controls to lower the risk, and notify mine
-              supervision before proceeding.
+              Highest confirmed score:{' '}
+              <span className="font-bold">{assessment.highestConfirmedScore}/25</span>.
+              {' '}Stop work immediately, apply higher-order controls, and notify mine supervision.
             </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setHazardFilter('confirmed')
+                  document.getElementById('hazard-review')?.scrollIntoView({ behavior: 'smooth' })
+                }}
+                className="min-h-9 rounded-lg bg-white px-3 text-xs font-bold text-red-700"
+              >
+                View confirmed hazards
+              </button>
+              <span className="inline-flex min-h-9 items-center rounded-lg bg-red-700/60 px-3 text-xs font-semibold">
+                {assessment.hazards.filter(
+                  (hazard) =>
+                    hazard.reviewStatus === 'confirmed' &&
+                    (hazard.riskLevel === 'High' || hazard.riskLevel === 'Critical'),
+                ).length}{' '}
+                high/critical hazard(s)
+              </span>
+            </div>
           </div>
         </div>
       ) : null}
 
       {feedback ? (
-        <div
-          role="status"
-          className={`rounded-xl border px-4 py-3 text-sm font-medium ${
-            feedback.kind === 'ok'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-              : 'border-amber-300 bg-amber-50 text-amber-900'
-          }`}
-        >
-          {feedback.text}
-        </div>
+        <FeedbackNotice
+          kind={feedback.kind === 'ok' ? 'success' : 'warning'}
+          title={feedback.text}
+        />
       ) : null}
 
       {/* Main Responsive Grid */}
@@ -307,15 +322,15 @@ export function AssessmentDetail() {
           ) : null}
 
           {/* Hazards List */}
-          <section className="space-y-3">
+          <section id="hazard-review" className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-bold text-slate-900 sm:text-base">
                   Identified Hazards ({assessment.hazards.length})
                 </h2>
                 <p className="text-xs text-slate-500">
-                  {confirmedCount} confirmed · {pendingCount} pending review — tap a card to edit on
-                  the 5×5 matrix
+                  {confirmedCount} confirmed · {pendingCount} pending review ·{' '}
+                  {assessment.hazards.filter((hazard) => hazard.reviewStatus === 'rejected').length} rejected
                 </p>
               </div>
               <button
@@ -327,6 +342,46 @@ export function AssessmentDetail() {
                 Add Hazard
               </button>
             </div>
+
+            {assessment.hazards.length > 0 ? (
+              <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
+                <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600">
+                  <span>Human review progress</span>
+                  <span>
+                    {assessment.hazards.length - pendingCount} of {assessment.hazards.length} reviewed
+                  </span>
+                </div>
+                <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+                  <div
+                    className="h-full rounded-full bg-gmc-navy transition-all"
+                    style={{
+                      width: `${((assessment.hazards.length - pendingCount) / assessment.hazards.length) * 100}%`,
+                    }}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-1.5 sm:flex">
+                  {([
+                    ['all', 'All'],
+                    ['pending', 'Pending'],
+                    ['confirmed', 'Confirmed'],
+                    ['rejected', 'Rejected'],
+                  ] as const).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() => setHazardFilter(value)}
+                      className={`min-h-9 rounded-lg px-3 text-xs font-bold transition-colors ${
+                        hazardFilter === value
+                          ? 'bg-gmc-dark text-white'
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
 
             {showAddHazard ? (
               <div className="space-y-3 rounded-xl border border-slate-300 bg-slate-50 p-4">
@@ -378,7 +433,9 @@ export function AssessmentDetail() {
             ) : null}
 
             <div className="space-y-3">
-              {assessment.hazards.map((hazard) => (
+              {assessment.hazards
+                .filter((hazard) => hazardFilter === 'all' || hazard.reviewStatus === hazardFilter)
+                .map((hazard) => (
                 <HazardCard
                   key={hazard.id}
                   hazard={hazard}
@@ -540,6 +597,13 @@ export function AssessmentDetail() {
               </div>
             ) : (
               <div className="mt-3 space-y-3">
+                <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                  <span className="font-bold text-slate-900">{pendingCount}</span> hazard
+                  {pendingCount === 1 ? '' : 's'} require human review before approval.
+                  {assessment.stopWorkTriggered
+                    ? ' Stop-Work controls must remain active until supervision confirms closure.'
+                    : ''}
+                </div>
                 <label className="block space-y-1">
                   <span className="text-xs font-semibold text-slate-700">Supervisor Name *</span>
                   <input

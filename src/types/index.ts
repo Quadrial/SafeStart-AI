@@ -23,6 +23,8 @@ export type AssessmentStatus = 'Draft' | 'Pending Approval' | 'Stop-Work' | 'App
 
 export type HazardReviewStatus = 'pending' | 'confirmed' | 'rejected'
 
+export type PromptResponse = 'yes' | 'no' | 'skipped'
+
 export type HazardSource = 'prompt' | 'ai-photo' | 'library' | 'manual'
 
 export type ControlLevel =
@@ -111,6 +113,7 @@ export interface AssessmentDraft {
   shift: 'Day Shift' | 'Night Shift'
   crewLead: string
   selectedCategories: HazardCategory[]
+  promptResponses?: Partial<Record<HazardCategory, PromptResponse>>
   notes: string
   photoDataUrl?: string
   photoFileName?: string

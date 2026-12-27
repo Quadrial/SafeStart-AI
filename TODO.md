@@ -42,15 +42,15 @@ My project is already initialized with **React, Vite, Tailwind CSS, and `react-r
 ## Phase 2.5: Proposal-Focused Frontend Polish
 The following UI improvements must strengthen SafeStart AI's core safety outcomes: hazard identification, consistent risk assessment, appropriate control selection, and supervisor approval. Do not add features unrelated to the Take Five workflow.
 
-- [ ] Add reusable frontend design primitives for page headers, buttons, form fields, status banners, cards, loading states, empty states, and feedback notices.
-- [ ] Add a compact dashboard operations status panel for the current shift/location context, open high/critical risks, pending supervisor actions, and the Start New Take Five action.
-- [ ] Improve the New Take Five mobile workflow with a sticky action footer, visible step progress, per-field validation, explicit `Yes / No / Skipped` prompt states, and a clear pre-submit summary.
-- [ ] Improve hazard review on the assessment page with Confirm/Rejected/Pending progress, hazard-status filtering, clear AI/manual source labels, and restrained success feedback.
-- [ ] Expand the Stop-Work Alert with the highest confirmed score, affected hazard count, required action, critical-hazard shortcut, and supervisor acknowledgement state.
-- [ ] Strengthen supervisor sign-off with pending-hazard visibility, a clear approval confirmation step, approval timestamp, and signed/approved status in reports.
-- [ ] Add practical loading, success, error, and empty states for photo scanning, AI fallback, PDF export, CSV import, dashboard charts, and hazard results.
-- [ ] Preserve the existing 3-minute mobile Take Five flow and keep all additions readable and usable on narrow screens.
-- [ ] Run final responsive visual QA after each UI change, including the haul-road tyre-change scenario and the critical-risk stop-work workflow.
+- [x] Add reusable frontend design primitives for page headers, buttons, form fields, status banners, cards, loading states, empty states, and feedback notices.
+- [x] Add a compact dashboard operations status panel for the current shift/location context, open high/critical risks, pending supervisor actions, and the Start New Take Five action.
+- [x] Improve the New Take Five mobile workflow with a sticky action footer, visible step progress, per-field validation, explicit `Yes / No / Skipped` prompt states, and a clear pre-submit summary.
+- [x] Improve hazard review on the assessment page with Confirm/Rejected/Pending progress, hazard-status filtering, clear AI/manual source labels, and restrained success feedback.
+- [x] Expand the Stop-Work Alert with the highest confirmed score, affected hazard count, required action, critical-hazard shortcut, and supervisor acknowledgement state.
+- [x] Strengthen supervisor sign-off with pending-hazard visibility, a clear approval confirmation step, approval timestamp, and signed/approved status in reports.
+- [x] Add practical loading, success, error, and empty states for photo scanning, AI fallback, PDF export, CSV import, dashboard charts, and hazard results.
+- [x] Preserve the existing 3-minute mobile Take Five flow and keep all additions readable and usable on narrow screens.
+- [x] Run final responsive visual QA after each UI change, including the haul-road tyre-change scenario and the critical-risk stop-work workflow.
 
 ## Phase 3: Add Functionalities & AI Integration
 - [x] Implement deterministic `riskMatrixRules.ts` (`likelihood × severity`: `1–4` Low, `5–9` Medium, `10–16` High, `17–25` Critical) and block blank-form submissions in `NewTakeFive.tsx`.

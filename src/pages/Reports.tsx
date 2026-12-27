@@ -3,6 +3,7 @@ import { useMemo, useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { RiskBadge, StatusBadge } from '../components/RiskBadge'
+import { EmptyState, FeedbackNotice, LoadingState } from '../components/UiStates'
 import { SITE_LOCATIONS } from '../data/hazardLibrary'
 import type { RiskLevel, SiteLocation, TakeFiveAssessment } from '../types'
 import { parseInspectionsCsv } from '../utils/csvParser'
@@ -16,6 +17,7 @@ export function Reports() {
   const [riskFilter, setRiskFilter] = useState<'All' | RiskLevel>('All')
   const [locationFilter, setLocationFilter] = useState<'All' | SiteLocation>('All')
   const [notice, setNotice] = useState<string | null>(null)
+  const [csvLoading, setCsvLoading] = useState(false)
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -36,13 +38,19 @@ export function Reports() {
     const file = event.target.files?.[0]
     event.target.value = ''
     if (!file) return
-    const result = await parseInspectionsCsv(file)
-    if (result.assessments.length > 0) {
-      const merged = mergeAssessments(result.assessments)
-      setAssessments(merged)
-      setNotice(`Imported ${result.assessments.length} assessment(s) from ${file.name}.`)
-    } else {
-      setNotice(result.errors[0] ?? 'No valid rows found in CSV.')
+    setCsvLoading(true)
+    setNotice(null)
+    try {
+      const result = await parseInspectionsCsv(file)
+      if (result.assessments.length > 0) {
+        const merged = mergeAssessments(result.assessments)
+        setAssessments(merged)
+        setNotice(`Imported ${result.assessments.length} assessment(s) from ${file.name}.`)
+      } else {
+        setNotice(result.errors[0] ?? 'No valid rows found in CSV.')
+      }
+    } finally {
+      setCsvLoading(false)
     }
   }
 
@@ -104,13 +112,15 @@ export function Reports() {
       </div>
 
       {notice ? (
-        <div
-          role="status"
-          className="rounded-xl border border-gmc-navy-border bg-gmc-navy-soft px-4 py-3 text-xs font-medium text-gmc-navy-dark sm:text-sm"
+        <FeedbackNotice
+          kind={notice.toLowerCase().includes('imported') || notice.toLowerCase().includes('exported') ? 'success' : 'warning'}
+          title="Report action"
         >
           {notice}
-        </div>
+        </FeedbackNotice>
       ) : null}
+
+      {csvLoading ? <LoadingState label="Importing inspection CSV..." /> : null}
 
       {/* Search & Filters */}
       <div className="grid grid-cols-1 gap-2.5 rounded-xl border border-slate-200 bg-white p-3 sm:grid-cols-2 sm:p-4 lg:grid-cols-4">
@@ -158,10 +168,10 @@ export function Reports() {
 
       {/* Empty State */}
       {filtered.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center">
-          <p className="text-sm font-semibold text-slate-900">No assessments match your filters</p>
-          <p className="mt-1 text-xs text-slate-500">Try clearing the search or risk/location filter.</p>
-        </div>
+        <EmptyState
+          title="No assessments match your filters"
+          description="Try clearing the search or risk/location filter."
+        />
       ) : (
         <>
           {/* Mobile & Tablet Card List */}

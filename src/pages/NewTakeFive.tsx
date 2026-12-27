@@ -6,6 +6,7 @@ import {
   Camera,
   Check,
   CloudFog,
+  LoaderCircle,
   Mountain,
   ShieldAlert,
   Sparkles,
@@ -30,7 +31,13 @@ import {
   generateControlsAndToolboxTalk,
   scanPhotoForHazards,
 } from '../services/geminiService'
-import type { HazardCategory, HazardItem, SiteLocation, TakeFiveAssessment } from '../types'
+import type {
+  HazardCategory,
+  HazardItem,
+  PromptResponse,
+  SiteLocation,
+  TakeFiveAssessment,
+} from '../types'
 import { compressImageFile } from '../utils/imageUtils'
 import {
   clearDraft,
@@ -79,6 +86,9 @@ export function NewTakeFive() {
   const [selectedCategories, setSelectedCategories] = useState<HazardCategory[]>(
     initialDraft?.selectedCategories ?? [],
   )
+  const [promptResponses, setPromptResponses] = useState<
+    Partial<Record<HazardCategory, PromptResponse>>
+  >(initialDraft?.promptResponses ?? {})
   const [notes, setNotes] = useState(initialDraft?.notes ?? '')
   const [photoDataUrl, setPhotoDataUrl] = useState<string | undefined>(initialDraft?.photoDataUrl)
   const [photoBase64, setPhotoBase64] = useState<string>('')
@@ -90,6 +100,9 @@ export function NewTakeFive() {
   const [dragActive, setDragActive] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState<
+    Partial<Record<'department' | 'crewLead' | 'task' | 'equipment', string>>
+  >({})
 
   useEffect(() => {
     saveDraft({
@@ -100,6 +113,7 @@ export function NewTakeFive() {
       shift,
       crewLead,
       selectedCategories,
+      promptResponses,
       notes,
       photoDataUrl,
       photoFileName,
@@ -113,6 +127,7 @@ export function NewTakeFive() {
     shift,
     crewLead,
     selectedCategories,
+    promptResponses,
     notes,
     photoDataUrl,
     photoFileName,
@@ -127,13 +142,28 @@ export function NewTakeFive() {
     setTask('Rear inner tyre change on haul truck near active haul lane')
     setEquipment('CAT 777 Dump Truck (#HT-14)')
     setSelectedCategories(['Energy Sources', 'Moving Vehicles', 'Ground Conditions', 'Dust'])
+    setPromptResponses({
+      'Energy Sources': 'yes',
+      'Moving Vehicles': 'yes',
+      'Ground Conditions': 'yes',
+      Dust: 'yes',
+      Noise: 'no',
+      'Working at Height': 'no',
+      'Electrical Work': 'no',
+      'Nearby People': 'no',
+    })
     setNotes('Truck stopped on south haul ramp shoulder. Active dump trucks passing nearby.')
     setError(null)
   }
 
-  function toggleCategory(category: HazardCategory) {
+  function setPromptResponse(category: HazardCategory, response: PromptResponse) {
+    setPromptResponses((prev) => ({ ...prev, [category]: response }))
     setSelectedCategories((prev) =>
-      prev.includes(category) ? prev.filter((item) => item !== category) : [...prev, category],
+      response === 'yes'
+        ? prev.includes(category)
+          ? prev
+          : [...prev, category]
+        : prev.filter((item) => item !== category),
     )
     setError(null)
   }
@@ -174,7 +204,14 @@ export function NewTakeFive() {
   }
 
   function validateStep1(): boolean {
-    if (!department.trim() || !task.trim() || !equipment.trim() || !crewLead.trim()) {
+    const nextErrors: typeof fieldErrors = {}
+    if (!department.trim()) nextErrors.department = 'Select a department.'
+    if (!crewLead.trim()) nextErrors.crewLead = 'Enter the crew lead name.'
+    if (!task.trim()) nextErrors.task = 'Describe the task.'
+    if (!equipment.trim()) nextErrors.equipment = 'Enter the equipment or asset ID.'
+    setFieldErrors(nextErrors)
+
+    if (Object.keys(nextErrors).length > 0) {
       setError('Please complete Department, Crew Lead, Task, and Equipment before continuing.')
       return false
     }
@@ -182,8 +219,9 @@ export function NewTakeFive() {
   }
 
   function validateStep2(): boolean {
-    if (selectedCategories.length === 0) {
-      setError('Select at least one hazard prompt card that applies to this task.')
+    const unanswered = HAZARD_PROMPTS.filter((prompt) => !promptResponses[prompt.category]).length
+    if (unanswered > 0) {
+      setError(`Answer all ${unanswered} remaining hazard prompt(s) before continuing.`)
       return false
     }
     return true
@@ -327,6 +365,9 @@ export function NewTakeFive() {
       </div>
 
       {/* Stepper */}
+      <p className="text-right text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">
+        Step {step} of 3 · {STEPS[step - 1].title}
+      </p>
       <ol className="grid grid-cols-3 gap-2 rounded-xl border border-slate-200 bg-white p-2 sm:gap-3 sm:p-3">
         {STEPS.map((item) => {
           const isCurrent = step === item.id
@@ -420,11 +461,18 @@ export function NewTakeFive() {
                   value={crewLead}
                   onChange={(e) => {
                     setCrewLead(e.target.value)
+                    setFieldErrors((prev) => ({ ...prev, crewLead: undefined }))
                     setError(null)
                   }}
                   placeholder="e.g. Kwame Mensah"
-                  className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-gmc-navy focus:ring-2 focus:ring-gmc-navy/20 focus:outline-none"
+                  aria-invalid={Boolean(fieldErrors.crewLead)}
+                  className={`min-h-12 w-full rounded-xl border bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-gmc-navy focus:ring-2 focus:ring-gmc-navy/20 focus:outline-none ${
+                    fieldErrors.crewLead ? 'border-red-400' : 'border-slate-300'
+                  }`}
                 />
+                {fieldErrors.crewLead ? (
+                  <p className="text-xs font-medium text-red-700">{fieldErrors.crewLead}</p>
+                ) : null}
               </label>
             </div>
 
@@ -481,11 +529,18 @@ export function NewTakeFive() {
                 value={task}
                 onChange={(e) => {
                   setTask(e.target.value)
+                  setFieldErrors((prev) => ({ ...prev, task: undefined }))
                   setError(null)
                 }}
                 placeholder="e.g. Rear inner tyre change on haul truck near active haul lane"
-                className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-gmc-navy focus:ring-2 focus:ring-gmc-navy/20 focus:outline-none"
+                aria-invalid={Boolean(fieldErrors.task)}
+                className={`min-h-12 w-full rounded-xl border bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-gmc-navy focus:ring-2 focus:ring-gmc-navy/20 focus:outline-none ${
+                  fieldErrors.task ? 'border-red-400' : 'border-slate-300'
+                }`}
               />
+              {fieldErrors.task ? (
+                <p className="text-xs font-medium text-red-700">{fieldErrors.task}</p>
+              ) : null}
             </label>
 
             <label className="block space-y-1.5">
@@ -495,11 +550,18 @@ export function NewTakeFive() {
                 value={equipment}
                 onChange={(e) => {
                   setEquipment(e.target.value)
+                  setFieldErrors((prev) => ({ ...prev, equipment: undefined }))
                   setError(null)
                 }}
                 placeholder="e.g. CAT 777 Dump Truck (#HT-14)"
-                className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-gmc-navy focus:ring-2 focus:ring-gmc-navy/20 focus:outline-none"
+                aria-invalid={Boolean(fieldErrors.equipment)}
+                className={`min-h-12 w-full rounded-xl border bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-gmc-navy focus:ring-2 focus:ring-gmc-navy/20 focus:outline-none ${
+                  fieldErrors.equipment ? 'border-red-400' : 'border-slate-300'
+                }`}
               />
+              {fieldErrors.equipment ? (
+                <p className="text-xs font-medium text-red-700">{fieldErrors.equipment}</p>
+              ) : null}
             </label>
           </div>
         ) : null}
@@ -521,37 +583,53 @@ export function NewTakeFive() {
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
               {HAZARD_PROMPTS.map((prompt) => {
                 const Icon = CATEGORY_ICONS[prompt.category]
-                const active = selectedCategories.includes(prompt.category)
+                const response = promptResponses[prompt.category]
+                const active = response === 'yes'
                 return (
-                  <button
+                  <article
                     key={prompt.category}
-                    type="button"
-                    onClick={() => toggleCategory(prompt.category)}
-                    className={`flex min-h-20 items-start gap-3 rounded-xl border p-3.5 text-left transition-all active:scale-[0.99] ${
+                    className={`ui-enter rounded-xl border p-3.5 transition-all ${
                       active
                         ? 'border-gmc-navy bg-gmc-navy-soft ring-1 ring-gmc-navy'
                         : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
                     }`}
                   >
-                    <span
-                      className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${
-                        active ? 'bg-gmc-navy text-white' : 'bg-slate-100 text-slate-600'
-                      }`}
-                    >
-                      <Icon className="h-5 w-5" aria-hidden="true" />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-center justify-between gap-2">
+                    <div className="flex items-start gap-3">
+                      <span
+                        className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${
+                          active ? 'bg-gmc-navy text-white' : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        <Icon className="h-5 w-5" aria-hidden="true" />
+                      </span>
+                      <span className="min-w-0 flex-1">
                         <span className="text-sm font-bold text-slate-900">{prompt.category}</span>
-                        {active ? (
-                          <Check className="h-4 w-4 shrink-0 text-gmc-navy" aria-hidden="true" />
-                        ) : null}
+                        <span className="mt-0.5 block text-xs leading-snug text-slate-500">
+                          {prompt.shortPrompt}
+                        </span>
                       </span>
-                      <span className="mt-0.5 block text-xs leading-snug text-slate-500">
-                        {prompt.shortPrompt}
-                      </span>
-                    </span>
-                  </button>
+                    </div>
+                    <div className="mt-3 grid grid-cols-3 gap-1.5" aria-label={`${prompt.category} response`}>
+                      {(['yes', 'no', 'skipped'] as const).map((option) => (
+                        <button
+                          key={option}
+                          type="button"
+                          onClick={() => setPromptResponse(prompt.category, option)}
+                          className={`min-h-10 rounded-lg border text-xs font-bold capitalize transition-colors ${
+                            response === option
+                              ? option === 'yes'
+                                ? 'border-red-600 bg-red-600 text-white'
+                                : option === 'no'
+                                  ? 'border-emerald-600 bg-emerald-600 text-white'
+                                  : 'border-slate-600 bg-slate-600 text-white'
+                              : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                          }`}
+                        >
+                          {option === 'skipped' ? 'Skipped' : option === 'yes' ? 'Yes' : 'No'}
+                        </button>
+                      ))}
+                    </div>
+                  </article>
                 )
               })}
             </div>
@@ -676,7 +754,7 @@ export function NewTakeFive() {
         ) : null}
 
         {/* Wizard Navigation Footer */}
-        <div className="mt-6 flex flex-col-reverse gap-2.5 border-t border-slate-200 pt-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="sticky bottom-16 z-20 -mx-4 mt-6 flex flex-col-reverse gap-2.5 border-t border-slate-200 bg-white/95 px-4 pt-4 pb-3 backdrop-blur-xs sm:relative sm:bottom-auto sm:mx-0 sm:flex-row sm:items-center sm:justify-between sm:bg-transparent sm:px-0 sm:pb-0 lg:pb-0">
           {step > 1 ? (
             <button
               type="button"
@@ -709,7 +787,11 @@ export function NewTakeFive() {
               onClick={() => void handleSubmit()}
               className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-gmc-navy px-6 text-sm font-bold text-white shadow-xs hover:bg-gmc-navy-dark disabled:opacity-60 sm:w-auto"
             >
-              <Check className="h-4 w-4" aria-hidden="true" />
+              {submitting ? (
+                <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Check className="h-4 w-4" aria-hidden="true" />
+              )}
               {submitting ? 'Building Risk Assessment...' : 'Generate Assessment'}
             </button>
           )}
