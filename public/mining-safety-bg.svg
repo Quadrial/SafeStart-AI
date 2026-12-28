@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" fill="none">
+  <defs>
+    <linearGradient id="sky" x1="800" y1="0" x2="800" y2="1000" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#155E87"/>
+      <stop offset=".48" stop-color="#58A2C0"/>
+      <stop offset="1" stop-color="#D2B17B"/>
+    </linearGradient>
+    <linearGradient id="pit" x1="800" y1="315" x2="800" y2="900" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#4F6570"/>
+      <stop offset=".62" stop-color="#293A43"/>
+      <stop offset="1" stop-color="#17272F"/>
+    </linearGradient>
+    <linearGradient id="road" x1="900" y1="560" x2="900" y2="890" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#B8925F"/>
+      <stop offset="1" stop-color="#72583D"/>
+    </linearGradient>
+    <linearGradient id="vest" x1="394" y1="624" x2="394" y2="750" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFE56B"/>
+      <stop offset="1" stop-color="#F0A928"/>
+    </linearGradient>
+    <filter id="softBlur" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="30"/>
+    </filter>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h1600v1000H0z"/>
+  <circle cx="1274" cy="170" r="96" fill="#FFD88B" opacity=".28" filter="url(#softBlur)"/>
+  <circle cx="1274" cy="170" r="49" fill="#FFE2A3" opacity=".9"/>
+  <path d="M0 255c89-40 157-37 233 0 57-63 116-62 174 0 61-28 116-20 174 17H0v-17Zm1034-83c75-36 133-33 195 0 45-53 92-51 138 0 48-23 95-16 142 14h-475v-14ZM350 131c51-24 90-22 133 0 31-35 64-34 95 0 33-15 65-10 97 9H350v-9Z" fill="#D6EDF3" opacity=".4"/>
+  <path d="m0 501 204-100 139 50 167-184 176 114 125-151 178 101 117-73 215 147 279-67v662H0V501Z" fill="#537984" opacity=".52"/>
+  <path d="m0 573 168-88 151 37 172-93 152 98 170-136 152 99 180-84 182 109 273-68v553H0V573Z" fill="#385A62" opacity=".66"/>
+
+  <path fill="url(#pit)" d="M0 503c174 28 283 15 414-11l97-19 87 36h113l68-63h139l60 60h136l99-78h100l113 40 173-35v567H0V503Z"/>
+  <path d="M0 560h303l78 45h147l73 45h162l81 48h186l92 54h221l100 51h157" stroke="#B6A17A" stroke-width="15" opacity=".9"/>
+  <path d="M0 653h264l80 46h144l76 47h161l80 47h188l89 49h228l85 48h205" stroke="#A28861" stroke-width="14" opacity=".85"/>
+  <path d="M0 749h219l83 48h147l77 47h147l88 48h190l84 47h223l89 45h253" stroke="#80694C" stroke-width="13" opacity=".9"/>
+  <path d="M186 552c186 24 281 1 381-35 98-35 204-26 289 21l80 44H477l-92-31H186Z" fill="url(#road)" opacity=".92"/>
+  <path d="M0 934h1600v66H0z" fill="#17272F"/>
+  <path d="M0 912c168-37 310-31 452 8 103 29 228 33 347 0 154-42 295-40 453 0 121 31 228 30 348-2v82H0v-88Z" fill="#243840"/>
+
+  <!-- Haul truck on the bench road -->
+  <g transform="translate(1010 525)">
+    <path d="m53 39 90-60 155 17 70 67-36 94H76L31 110l22-71Z" fill="#E8A72E"/>
+    <path d="m82 31 78-42 80 13 40 43H89l-7-14Z" fill="#233A47"/>
+    <path d="m172-7 54 9 23 43h-76l-1-52Z" fill="#6BA8BE"/>
+    <path d="m53 39 90-60 155 17 70 67-23 22-62-42-194-10-36 46-22-9 22-31Z" fill="#F5C24A"/>
+    <path d="m38 97 328 13-34 47H67l-29-24v-36Z" fill="#D88C21"/>
+    <path d="M75 132a42 42 0 1 0 84 0 42 42 0 0 0-84 0Zm183 3a42 42 0 1 0 84 0 42 42 0 0 0-84 0Z" fill="#18252B"/>
+    <circle cx="117" cy="132" r="19" fill="#AEB9BA"/>
+    <circle cx="300" cy="135" r="19" fill="#AEB9BA"/>
+    <path d="m36 93-31 7 11 22 32-1" fill="#F5C24A"/>
+    <rect x="20" y="115" width="21" height="9" rx="4" fill="#F8E9AC"/>
+    <path d="M82 61h172" stroke="#FFF0B7" stroke-width="7" opacity=".78"/>
+    <path d="M146-18v-20h69v30" stroke="#F5C24A" stroke-width="10"/>
+  </g>
+
+  <!-- Worker wearing high-visibility PPE -->
+  <g transform="translate(405 565)">
+    <path d="M31 45c0-26 18-46 41-46s41 20 41 46v13H31V45Z" fill="#E7B58A"/>
+    <path d="M20 46c4-29 25-48 53-48 27 0 48 18 53 48H20Z" fill="#F4B631"/>
+    <path d="M40 23c11-10 28-14 44-10 13 3 22 10 29 20H34l6-10Z" fill="#FFD65C"/>
+    <path d="M56 59h32l19 34-8 12H45l-8-12 19-34Z" fill="#E7B58A"/>
+    <path d="m42 93 57 0 30 133H12L42 93Z" fill="url(#vest)"/>
+    <path d="m58 95 9 0-14 130H35l23-130Zm26 0 9 0 22 130H99L84 95Z" fill="#EDF2D4"/>
+    <path d="m15 218 31 0-10 106H0l15-106Zm74 0h31l17 106h-37l-11-106Z" fill="#253B46"/>
+    <path d="M0 324h42v16H-8c0-9 3-13 8-16Zm100 0h38c9 4 14 9 14 16h-52v-16Z" fill="#111E24"/>
+    <path d="m31 105-31 78 14 9 50-74m45-13 41 75-14 10-49-69" stroke="#E7B58A" stroke-width="16" stroke-linecap="round"/>
+    <path d="m10 191 9 15 14-9-9-14m100 7 10 15 13-10-9-14" fill="#E7B58A"/>
+  </g>
+
+  <!-- Safety cones and warning marker -->
+  <g opacity=".98">
+    <path d="m754 804 28-76 28 76h-56Z" fill="#F28C28"/>
+    <path d="M766 773h33l7 17h-46l6-17Z" fill="#FFF2D4"/>
+    <path d="M746 806h69v12h-69z" fill="#243840"/>
+    <path d="m841 830 23-63 23 63h-46Z" fill="#F28C28"/>
+    <path d="M850 804h28l6 14h-39l5-14Z" fill="#FFF2D4"/>
+    <path d="M834 832h60v11h-60z" fill="#243840"/>
+    <path d="m1380 399 63 108h-126l63-108Z" fill="#F4B631"/>
+    <path d="m1380 430 39 67h-78l39-67Z" stroke="#293A43" stroke-width="8"/>
+    <path d="M1380 448v25" stroke="#293A43" stroke-width="8" stroke-linecap="round"/>
+    <circle cx="1380" cy="486" r="4" fill="#293A43"/>
+    <path d="M1361 514h38" stroke="#F4B631" stroke-width="8" stroke-linecap="round"/>
+  </g>
+  <path d="M0 0h1600v1000H0z" fill="#06253B" opacity=".12"/>
+</svg>

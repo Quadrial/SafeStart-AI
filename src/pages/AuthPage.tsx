@@ -97,26 +97,42 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
   const isLogin = mode === 'login'
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#f4f5f7] px-4 py-8">
-      <section className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8">
-        <div className="mb-6 text-center">
-          <img
-            src="/sslogo.png"
-            alt="Ghana Manganese Company Limited SafeStart"
-            className="mx-auto h-auto max-h-24 w-full max-w-[260px] object-contain"
-          />
-          <h1 className="mt-1 text-2xl font-bold text-slate-900">
+    <main className="relative isolate flex min-h-screen items-center justify-center overflow-hidden px-4 py-8 sm:px-6">
+      <img
+        src="/mining-safety-bg.svg"
+        alt=""
+        aria-hidden="true"
+        className="absolute inset-0 h-full w-full object-cover object-center"
+      />
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 bg-gradient-to-br from-slate-950/45 via-[#00386d]/30 to-slate-950/55"
+      />
+      <div className="relative z-10 w-full max-w-[490px]">
+        <section className="overflow-hidden rounded-[26px] border border-white/65 bg-white/95 shadow-2xl shadow-slate-950/35 backdrop-blur-xl">
+          <div className="px-5 py-6 sm:px-8 sm:py-8">
+            <div className="mb-6 text-center">
+              <img
+                src="/sslogo.png"
+                alt="Ghana Manganese Company Limited SafeStart"
+                className="mx-auto h-auto max-h-20 w-full max-w-[235px] object-contain"
+              />
+              <span className="mt-3 inline-flex items-center gap-2 rounded-full border border-gmc-navy/10 bg-gmc-navy/5 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.15em] text-gmc-navy">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                GMC · Nsuta Operations
+              </span>
+              <h1 className="mt-4 text-2xl font-bold tracking-tight text-slate-900">
             {isLogin ? 'Welcome back' : 'Create your account'}
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
+              </h1>
+              <p className="mt-1 text-sm text-slate-600">
             {isLogin ? 'Sign in to access your safety workspace and private lists.' : 'Use your work email to create a secure account.'}
-          </p>
-        </div>
+              </p>
+            </div>
 
-        {sessionError ? <FeedbackNotice kind="error" title="Session could not be restored">{sessionError}</FeedbackNotice> : null}
-        {error ? <FeedbackNotice kind="error" title="Please check your details">{error}</FeedbackNotice> : null}
+            {sessionError ? <FeedbackNotice kind="error" title="Session could not be restored">{sessionError}</FeedbackNotice> : null}
+            {error ? <FeedbackNotice kind="error" title="Please check your details">{error}</FeedbackNotice> : null}
 
-        <form onSubmit={(event) => void handleSubmit(event)} className="mt-5 space-y-4">
+            <form onSubmit={(event) => void handleSubmit(event)} className="mt-5 space-y-4">
           <label className="block space-y-1.5">
             <span className="text-sm font-semibold text-slate-700">Email address</span>
             <input
@@ -265,18 +281,33 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
           >
             {busy ? 'Please wait...' : isLogin ? 'Sign in' : 'Create account'}
           </button>
-        </form>
-
-        <p className="mt-5 text-center text-sm text-slate-600">
-          {isLogin ? 'New to SafeStart AI?' : 'Already have an account?'}{' '}
-          <Link
-            to={isLogin ? '/signup' : '/login'}
-            className="font-bold text-gmc-navy underline-offset-2 hover:underline"
-          >
-            {isLogin ? 'Create account' : 'Sign in'}
-          </Link>
-        </p>
-      </section>
+            </form>
+          </div>
+          <div className="relative isolate overflow-hidden bg-gradient-to-br from-[#00284e] via-[#00386d] to-[#0c5d82] px-5 py-6 text-center text-white sm:px-8 sm:py-7">
+            <div
+              aria-hidden="true"
+              className="absolute -top-20 -right-10 -z-10 h-48 w-48 rounded-full bg-sky-300/15 blur-3xl"
+            />
+            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-sky-200">
+              Safety begins before the shift
+            </p>
+            <h2 className="mt-2 text-lg font-bold sm:text-xl">
+              {isLogin ? 'Ready for a safer shift?' : 'Join the SafeStart workspace'}
+            </h2>
+            <p className="mx-auto mt-1 max-w-xs text-xs leading-relaxed text-white/75">
+              {isLogin
+                ? 'Identify hazards, assess risk, and agree on controls together.'
+                : 'Your safety workspace is ready when your account is confirmed.'}
+            </p>
+            <Link
+              to={isLogin ? '/signup' : '/login'}
+              className="mt-4 inline-flex min-h-10 items-center justify-center rounded-full border border-white/40 bg-white/10 px-5 text-xs font-bold text-white transition-colors hover:bg-white/20"
+            >
+              {isLogin ? 'Create an account' : 'Back to sign in'}
+            </Link>
+          </div>
+        </section>
+      </div>
       <dialog
         ref={confirmationDialogRef}
         aria-labelledby="email-confirmation-title"
