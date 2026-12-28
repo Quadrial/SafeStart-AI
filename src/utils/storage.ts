@@ -4,6 +4,15 @@ import type { AssessmentDraft, TakeFiveAssessment } from '../types'
 
 const ASSESSMENTS_KEY = 'safestart_ai_assessments_v1'
 const DRAFT_KEY = 'safestart_ai_draft_v1'
+let storageUserId: string | null = null
+
+export function setStorageUserId(userId: string | null): void {
+  storageUserId = userId
+}
+
+function getUserStorageKey(key: string): string {
+  return `${key}_${storageUserId ?? 'unassigned'}`
+}
 
 export function recalculateAssessment(assessment: TakeFiveAssessment): TakeFiveAssessment {
   const summary = summarizeAssessmentHazards(
@@ -21,15 +30,16 @@ export function recalculateAssessment(assessment: TakeFiveAssessment): TakeFiveA
 
 export function loadAssessments(): TakeFiveAssessment[] {
   try {
-    const raw = window.localStorage.getItem(ASSESSMENTS_KEY)
+    const key = getUserStorageKey(ASSESSMENTS_KEY)
+    const raw = window.localStorage.getItem(key)
     if (!raw) {
-      window.localStorage.setItem(ASSESSMENTS_KEY, JSON.stringify(SAMPLE_ASSESSMENTS))
+      window.localStorage.setItem(key, JSON.stringify(SAMPLE_ASSESSMENTS))
       return SAMPLE_ASSESSMENTS.map(recalculateAssessment)
     }
 
     const parsed = JSON.parse(raw) as unknown
     if (!Array.isArray(parsed)) {
-      window.localStorage.setItem(ASSESSMENTS_KEY, JSON.stringify(SAMPLE_ASSESSMENTS))
+      window.localStorage.setItem(key, JSON.stringify(SAMPLE_ASSESSMENTS))
       return SAMPLE_ASSESSMENTS.map(recalculateAssessment)
     }
 
@@ -41,7 +51,7 @@ export function loadAssessments(): TakeFiveAssessment[] {
 
 export function saveAssessments(items: TakeFiveAssessment[]): boolean {
   try {
-    window.localStorage.setItem(ASSESSMENTS_KEY, JSON.stringify(items))
+    window.localStorage.setItem(getUserStorageKey(ASSESSMENTS_KEY), JSON.stringify(items))
     return true
   } catch {
     // Fallback if quota is exceeded by large base64 photos: strip older photos and retry
@@ -49,7 +59,7 @@ export function saveAssessments(items: TakeFiveAssessment[]): boolean {
       const trimmed = items.map((item, idx) =>
         idx >= 3 && item.photoDataUrl ? { ...item, photoDataUrl: undefined } : item,
       )
-      window.localStorage.setItem(ASSESSMENTS_KEY, JSON.stringify(trimmed))
+      window.localStorage.setItem(getUserStorageKey(ASSESSMENTS_KEY), JSON.stringify(trimmed))
       return true
     } catch {
       return false
@@ -97,11 +107,11 @@ export function resetToSampleAssessments(): TakeFiveAssessment[] {
 
 export function saveDraft(draft: AssessmentDraft): void {
   try {
-    window.localStorage.setItem(DRAFT_KEY, JSON.stringify(draft))
+    window.localStorage.setItem(getUserStorageKey(DRAFT_KEY), JSON.stringify(draft))
   } catch {
     try {
       window.localStorage.setItem(
-        DRAFT_KEY,
+        getUserStorageKey(DRAFT_KEY),
         JSON.stringify({ ...draft, photoDataUrl: undefined }),
       )
     } catch {
@@ -112,7 +122,7 @@ export function saveDraft(draft: AssessmentDraft): void {
 
 export function loadDraft(): AssessmentDraft | null {
   try {
-    const raw = window.localStorage.getItem(DRAFT_KEY)
+    const raw = window.localStorage.getItem(getUserStorageKey(DRAFT_KEY))
     return raw ? (JSON.parse(raw) as AssessmentDraft) : null
   } catch {
     return null
@@ -121,7 +131,7 @@ export function loadDraft(): AssessmentDraft | null {
 
 export function clearDraft(): void {
   try {
-    window.localStorage.removeItem(DRAFT_KEY)
+    window.localStorage.removeItem(getUserStorageKey(DRAFT_KEY))
   } catch {
     // Ignore storage errors
   }

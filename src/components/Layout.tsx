@@ -2,22 +2,22 @@ import {
   ClipboardList,
   FileBarChart2,
   LayoutDashboard,
+  ListChecks,
+  LogOut,
   PlusCircle,
   ShieldCheck,
 } from 'lucide-react'
-import type { ReactNode } from 'react'
-import { NavLink, useLocation } from 'react-router-dom'
+import { useState } from 'react'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { useAuth } from '../contexts/auth'
 import { isGeminiConfigured } from '../services/geminiService'
 import { AdvisoryBanner } from './AdvisoryBanner'
-
-interface LayoutProps {
-  children: ReactNode
-}
 
 const NAV_ITEMS = [
   { to: '/', label: 'Dashboard', shortLabel: 'Home', icon: LayoutDashboard, end: true },
   { to: '/take-five/new', label: 'New Take Five', shortLabel: 'New', icon: PlusCircle, end: false },
   { to: '/reports', label: 'Reports', shortLabel: 'Reports', icon: FileBarChart2, end: false },
+  { to: '/lists', label: 'My Lists', shortLabel: 'Lists', icon: ListChecks, end: false },
 ]
 
 function getPageTitle(pathname: string): string {
@@ -25,11 +25,14 @@ function getPageTitle(pathname: string): string {
   if (pathname.startsWith('/take-five/new')) return 'New Take Five'
   if (pathname.startsWith('/assessments/')) return 'Assessment Detail'
   if (pathname.startsWith('/reports')) return 'Reports & Archive'
+  if (pathname.startsWith('/lists')) return 'My Lists'
   return 'SafeStart AI'
 }
 
-export function Layout({ children }: LayoutProps) {
+export function Layout() {
   const { pathname } = useLocation()
+  const { user, signOut } = useAuth()
+  const [logoutError, setLogoutError] = useState<string | null>(null)
   const aiReady = isGeminiConfigured()
   const pageTitle = getPageTitle(pathname)
 
@@ -111,30 +114,55 @@ export function Layout({ children }: LayoutProps) {
             </div>
           </div>
 
-          <span
-            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1 text-[11px] font-medium ring-1 ring-inset sm:px-2.5 sm:text-xs ${
-              aiReady
-                ? 'bg-emerald-50 text-emerald-700 ring-emerald-600/20'
-                : 'bg-slate-100 text-slate-700 ring-slate-500/20'
-            }`}
-            title={
-              aiReady
-                ? 'VITE_GEMINI_API_KEY configured for live AI scanning'
-                : 'Offline/fallback library mode active until VITE_GEMINI_API_KEY is added'
-            }
-          >
-            <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span className="hidden min-[390px]:inline">
-              {aiReady ? 'Gemini Live' : 'Rules Fallback'}
+          <div className="flex shrink-0 items-center gap-2">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[11px] font-medium ring-1 ring-inset sm:px-2.5 sm:text-xs ${
+                aiReady
+                  ? 'bg-emerald-50 text-emerald-700 ring-emerald-600/20'
+                  : 'bg-slate-100 text-slate-700 ring-slate-500/20'
+              }`}
+              title={
+                aiReady
+                  ? 'VITE_GEMINI_API_KEY configured for live AI scanning'
+                  : 'Offline/fallback library mode active until VITE_GEMINI_API_KEY is added'
+              }
+            >
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="hidden min-[390px]:inline">
+                {aiReady ? 'Gemini Live' : 'Rules Fallback'}
+              </span>
             </span>
-          </span>
+            <span className="hidden max-w-36 truncate text-xs text-slate-600 xl:inline" title={user?.email}>
+              {user?.email}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setLogoutError(null)
+                void signOut().catch((error: unknown) => {
+                  setLogoutError(error instanceof Error ? error.message : 'Unable to sign out.')
+                })
+              }}
+              className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              aria-label="Sign out"
+            >
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Sign out</span>
+            </button>
+          </div>
         </header>
 
         {/* Persistent Advisory Notice */}
         <AdvisoryBanner />
 
+        {logoutError ? (
+          <div role="alert" className="border-b border-red-200 bg-red-50 px-4 py-2 text-xs font-semibold text-red-800">
+            {logoutError}
+          </div>
+        ) : null}
+
         <main className="mx-auto w-full max-w-[1440px] flex-1 px-3 py-4 pb-24 sm:px-6 sm:py-6 lg:px-8 lg:pb-10">
-          {children}
+          <Outlet />
         </main>
       </div>
 
@@ -143,7 +171,7 @@ export function Layout({ children }: LayoutProps) {
         aria-label="Mobile navigation"
         className="pb-safe fixed right-0 bottom-0 left-0 z-40 border-t border-slate-200 bg-white/95 shadow-[0_-4px_16px_rgba(15,23,42,0.06)] backdrop-blur-xs lg:hidden"
       >
-        <div className="mx-auto grid max-w-lg grid-cols-3">
+        <div className="mx-auto grid max-w-xl grid-cols-4">
           {NAV_ITEMS.map(({ to, shortLabel, icon: Icon, end }) => (
             <NavLink
               key={to}

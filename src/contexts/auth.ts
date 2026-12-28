@@ -1,0 +1,34 @@
+import { createContext, useContext } from 'react'
+import type { User } from '@supabase/supabase-js'
+
+export interface AuthContextValue {
+  user: User | null
+  loading: boolean
+  configured: boolean
+  sessionError: string | null
+  signIn: (email: string, password: string) => Promise<void>
+  signUp: (email: string, password: string) => Promise<boolean>
+  signOut: () => Promise<void>
+}
+
+export const AuthContext = createContext<AuthContextValue | null>(null)
+
+export function useAuth(): AuthContextValue {
+  const value = useContext(AuthContext)
+  if (!value) throw new Error('useAuth must be used within AuthProvider.')
+  return value
+}
+
+export function getFriendlyAuthError(error: unknown): string {
+  const message = error instanceof Error ? error.message.toLowerCase() : ''
+  if (message.includes('invalid login credentials')) return 'Email or password is incorrect.'
+  if (message.includes('already registered') || message.includes('already been registered')) {
+    return 'An account with this email already exists. Sign in instead.'
+  }
+  if (message.includes('password should be at least') || message.includes('weak_password')) {
+    return 'Choose a stronger password with at least 8 characters.'
+  }
+  if (message.includes('invalid email')) return 'Enter a valid email address.'
+  if (message.includes('rate limit')) return 'Too many attempts. Wait a few minutes and try again.'
+  return error instanceof Error ? error.message : 'Authentication failed. Please try again.'
+}

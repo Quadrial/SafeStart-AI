@@ -64,6 +64,9 @@ The following UI improvements must strengthen SafeStart AI's core safety outcome
 - [ ] Push to GitHub and deploy live on **Vercel** with `VITE_GEMINI_API_KEY` set in Environment Variables.
 
 ## Phase 5: Server-Side Persistence & Authentication
-- [ ] **Server-Side Persistence & User Accounts (Supabase / Firebase Auth):** Replace or supplement `localStorage` persistence with **Supabase Auth + PostgreSQL** so workers and supervisors can log in from any phone or laptop and every Take Five assessment stays synced securely.
-- [ ] **Strict Data Isolation (Row-Level Security):** Add **Supabase Row-Level Security (RLS)** policies so crews can only access their own drafts and appropriate assessments, while supervisors and H&S administrators can view assessments for their department.
-- [ ] **Protected Routes & Clear Auth Errors:** Redirect signed-out visitors to the login page and show clear validation errors for wrong passwords, empty fields, duplicate accounts, and other authentication failures.
+- [x] **Authentication & Sessions:** Add Supabase email/password sign-up, login, persistent sessions, logout, protected application routes, and clear validation/authentication errors.
+- [x] **Server-Side Task Lists:** Store named personal task lists and their items in Supabase PostgreSQL so users can access their lists across devices.
+- [x] **Strict Personal Data Isolation:** Enable Supabase RLS policies for list and item reads/writes/deletes, validating item ownership through its parent list.
+- [x] **List and Item Management:** Support list create/rename/delete and item add/edit/complete/reopen/delete, confirmation before deletion, filters, and open-item counts.
+- [ ] **Safety Assessment Sync:** Migrate Take Five assessments and drafts from `localStorage` to account-owned server storage for multi-device access.
+- [ ] **Department Roles & Access:** Define and enforce supervisor/H&S department-level access to assessments. Until role policies exist, assessment access remains personal/local and no cross-user supervisor access is granted.
