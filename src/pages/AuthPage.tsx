@@ -1,20 +1,52 @@
-import { Eye, EyeOff, ShieldCheck } from 'lucide-react'
-import { useState } from 'react'
+import { Check, Eye, EyeOff, MailCheck } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { FeedbackNotice, LoadingState } from '../components/UiStates'
 import { getFriendlyAuthError, useAuth } from '../contexts/auth'
 
+const PASSWORD_CHECKS = [
+  { label: 'At least 8 characters', test: (password: string) => password.length >= 8 },
+  { label: '12 or more characters', test: (password: string) => password.length >= 12 },
+  {
+    label: 'Uppercase and lowercase letters',
+    test: (password: string) => /[a-z]/.test(password) && /[A-Z]/.test(password),
+  },
+  { label: 'A number', test: (password: string) => /\d/.test(password) },
+  { label: 'A symbol', test: (password: string) => /[^A-Za-z0-9]/.test(password) },
+]
+
 export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
   const { configured, loading, user, sessionError, signIn, signUp } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
+  const confirmationDialogRef = useRef<HTMLDialogElement>(null)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [showEmailConfirmation, setShowEmailConfirmation] = useState(false)
+  const [confirmationEmail, setConfirmationEmail] = useState('')
+  const passwordScore = PASSWORD_CHECKS.filter((check) => check.test(password)).length
+  const passwordStrength =
+    passwordScore === 0
+      ? 'Not set'
+      : passwordScore <= 2
+        ? 'Weak'
+        : passwordScore === 3
+          ? 'Fair'
+          : passwordScore === 4
+            ? 'Good'
+            : 'Strong'
+
+  useEffect(() => {
+    const dialog = confirmationDialogRef.current
+    if (!dialog) return
+    if (showEmailConfirmation && !dialog.open) dialog.showModal()
+    if (!showEmailConfirmation && dialog.open) dialog.close()
+  }, [showEmailConfirmation])
 
   if (loading) return <LoadingState label="Restoring secure session..." />
   if (user) return <Navigate to="/" replace />
@@ -22,7 +54,6 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError(null)
-    setNotice(null)
     const normalizedEmail = email.trim().toLowerCase()
     if (!normalizedEmail) {
       setError('Enter your email address.')
@@ -36,6 +67,10 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
       setError('Choose a password with at least 8 characters.')
       return
     }
+    if (mode === 'signup' && password !== confirmPassword) {
+      setError('Passwords do not match. Check both password fields.')
+      return
+    }
 
     setBusy(true)
     try {
@@ -46,7 +81,8 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
       } else {
         const needsEmailConfirmation = await signUp(normalizedEmail, password)
         if (needsEmailConfirmation) {
-          setNotice('Account created. Check your email to confirm the address, then sign in.')
+          setConfirmationEmail(normalizedEmail)
+          setShowEmailConfirmation(true)
         } else {
           navigate('/', { replace: true })
         }
@@ -64,10 +100,11 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
     <main className="flex min-h-screen items-center justify-center bg-[#f4f5f7] px-4 py-8">
       <section className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8">
         <div className="mb-6 text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-gmc-navy text-white">
-            <ShieldCheck className="h-6 w-6" aria-hidden="true" />
-          </div>
-          <p className="mt-4 text-xs font-bold uppercase tracking-[0.16em] text-gmc-navy">SafeStart AI</p>
+          <img
+            src="/sslogo.png"
+            alt="Ghana Manganese Company Limited SafeStart"
+            className="mx-auto h-auto max-h-24 w-full max-w-[260px] object-contain"
+          />
           <h1 className="mt-1 text-2xl font-bold text-slate-900">
             {isLogin ? 'Welcome back' : 'Create your account'}
           </h1>
@@ -78,7 +115,6 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
 
         {sessionError ? <FeedbackNotice kind="error" title="Session could not be restored">{sessionError}</FeedbackNotice> : null}
         {error ? <FeedbackNotice kind="error" title="Please check your details">{error}</FeedbackNotice> : null}
-        {notice ? <FeedbackNotice kind="success" title="Check your email">{notice}</FeedbackNotice> : null}
 
         <form onSubmit={(event) => void handleSubmit(event)} className="mt-5 space-y-4">
           <label className="block space-y-1.5">
@@ -88,7 +124,10 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
               autoComplete="email"
               required
               value={email}
-              onChange={(event) => setEmail(event.target.value)}
+              onChange={(event) => {
+                setEmail(event.target.value)
+                setError(null)
+              }}
               placeholder="name@company.com"
               className="min-h-12 w-full rounded-xl border border-slate-300 px-3 text-sm focus:border-gmc-navy focus:ring-2 focus:ring-gmc-navy/20 focus:outline-none"
             />
@@ -103,7 +142,10 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
                 minLength={isLogin ? undefined : 8}
                 required
                 value={password}
-                onChange={(event) => setPassword(event.target.value)}
+                onChange={(event) => {
+                  setPassword(event.target.value)
+                  setError(null)
+                }}
                 placeholder={isLogin ? 'Enter your password' : 'At least 8 characters'}
                 className="min-h-12 w-full rounded-xl border border-slate-300 px-3 pr-12 text-sm focus:border-gmc-navy focus:ring-2 focus:ring-gmc-navy/20 focus:outline-none"
               />
@@ -116,8 +158,105 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </span>
-            {!isLogin ? <span className="block text-xs text-slate-500">Use at least 8 characters.</span> : null}
+            {!isLogin ? (
+              <div className="space-y-2" aria-live="polite">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-slate-500">Password strength</span>
+                  <span
+                    className={`font-bold ${
+                      passwordScore >= 5
+                        ? 'text-emerald-700'
+                        : passwordScore >= 4
+                          ? 'text-green-700'
+                          : passwordScore >= 3
+                            ? 'text-amber-700'
+                            : passwordScore > 0
+                              ? 'text-red-700'
+                              : 'text-slate-500'
+                    }`}
+                  >
+                    {passwordStrength}
+                  </span>
+                </div>
+                <div
+                  role="meter"
+                  aria-label="Password strength"
+                  aria-valuemin={0}
+                  aria-valuemax={5}
+                  aria-valuenow={passwordScore}
+                  className="flex gap-1"
+                >
+                  {PASSWORD_CHECKS.map((check, index) => (
+                    <span
+                      key={check.label}
+                      className={`h-1.5 flex-1 rounded-full ${
+                        index < passwordScore
+                          ? passwordScore >= 5
+                            ? 'bg-emerald-600'
+                            : passwordScore >= 4
+                              ? 'bg-green-600'
+                              : passwordScore >= 3
+                                ? 'bg-amber-500'
+                                : 'bg-red-500'
+                          : 'bg-slate-200'
+                      }`}
+                    />
+                  ))}
+                </div>
+                <ul className="grid gap-1 text-[11px] text-slate-500 sm:grid-cols-2">
+                  {PASSWORD_CHECKS.map((check) => {
+                    const passed = check.test(password)
+                    return (
+                      <li key={check.label} className={`flex items-center gap-1.5 ${passed ? 'text-emerald-700' : ''}`}>
+                        <Check className={`h-3 w-3 ${passed ? '' : 'opacity-30'}`} aria-hidden="true" />
+                        {check.label}
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+            ) : null}
           </label>
+
+          {!isLogin ? (
+            <label className="block space-y-1.5">
+              <span className="text-sm font-semibold text-slate-700">Confirm password</span>
+              <span className="relative block">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  minLength={8}
+                  required
+                  value={confirmPassword}
+                  onChange={(event) => {
+                    setConfirmPassword(event.target.value)
+                    setError(null)
+                  }}
+                  placeholder="Re-enter your password"
+                  aria-invalid={Boolean(confirmPassword && password !== confirmPassword)}
+                  className={`min-h-12 w-full rounded-xl border px-3 pr-12 text-sm focus:ring-2 focus:outline-none ${
+                    confirmPassword && password !== confirmPassword
+                      ? 'border-red-400 focus:border-red-500 focus:ring-red-200'
+                      : 'border-slate-300 focus:border-gmc-navy focus:ring-gmc-navy/20'
+                  }`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((current) => !current)}
+                  aria-label={showPassword ? 'Hide passwords' : 'Show passwords'}
+                  className="absolute inset-y-0 right-1 flex w-10 items-center justify-center text-slate-500 hover:text-slate-900"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </span>
+              {confirmPassword && password !== confirmPassword ? (
+                <span className="block text-xs font-medium text-red-700">Passwords do not match.</span>
+              ) : null}
+              {confirmPassword && password === confirmPassword ? (
+                <span className="block text-xs font-medium text-emerald-700">Passwords match.</span>
+              ) : null}
+            </label>
+          ) : null}
 
           <button
             type="submit"
@@ -137,10 +276,43 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
             {isLogin ? 'Create account' : 'Sign in'}
           </Link>
         </p>
-        <p className="mt-5 border-t border-slate-100 pt-4 text-center text-[11px] leading-relaxed text-slate-500">
-          Supabase Auth manages passwords and persistent sessions. Your private task lists are protected by database Row-Level Security.
-        </p>
       </section>
+      <dialog
+        ref={confirmationDialogRef}
+        aria-labelledby="email-confirmation-title"
+        aria-describedby="email-confirmation-description"
+        onCancel={(event) => {
+          event.preventDefault()
+          setShowEmailConfirmation(false)
+          navigate('/login', { replace: true })
+        }}
+        className="w-[calc(100%-2rem)] max-w-md rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/45"
+      >
+        <div className="p-6 text-center sm:p-8">
+          <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
+            <MailCheck className="h-7 w-7" aria-hidden="true" />
+          </span>
+          <h2 id="email-confirmation-title" className="mt-4 text-xl font-bold">
+            Check your email
+          </h2>
+          <p id="email-confirmation-description" className="mt-2 text-sm leading-relaxed text-slate-600">
+            Your account has been created. We sent a confirmation link to{' '}
+            <span className="font-semibold text-slate-900">{confirmationEmail}</span>. Open that
+            email and confirm your address before signing in.
+          </p>
+          <button
+            type="button"
+            autoFocus
+            onClick={() => {
+              setShowEmailConfirmation(false)
+              navigate('/login', { replace: true })
+            }}
+            className="mt-6 inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-gmc-navy px-4 text-sm font-bold text-white hover:bg-gmc-navy-dark"
+          >
+            Got it — go to sign in
+          </button>
+        </div>
+      </dialog>
     </main>
   )
 }

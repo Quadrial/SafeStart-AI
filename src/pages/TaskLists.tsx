@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { EmptyState, FeedbackNotice, LoadingState } from '../components/UiStates'
 import {
   createTaskItem,
@@ -22,6 +23,7 @@ import {
 import type { TaskItem, TaskList } from '../services/taskListService'
 
 type ItemFilter = 'all' | 'open' | 'completed'
+type DeleteRequest = { kind: 'list'; list: TaskList } | { kind: 'item'; item: TaskItem }
 
 function getErrorMessage(error: unknown): string {
   const message = error instanceof Error ? error.message : 'The requested change could not be saved.'
@@ -45,6 +47,7 @@ export function TaskLists() {
   const [editingItemId, setEditingItemId] = useState<string | null>(null)
   const [editingItemTitle, setEditingItemTitle] = useState('')
   const [itemFilter, setItemFilter] = useState<ItemFilter>('all')
+  const [deleteRequest, setDeleteRequest] = useState<DeleteRequest | null>(null)
 
   useEffect(() => {
     let active = true
@@ -133,21 +136,32 @@ export function TaskLists() {
     }
   }
 
-  async function handleDeleteList(list: TaskList) {
-    if (!window.confirm(`Delete “${list.name}” and all ${list.items.length} item(s) in it? This cannot be undone.`)) {
-      return
-    }
+  async function handleConfirmDelete() {
+    if (!deleteRequest) return
+    const request = deleteRequest
     setBusy(true)
     setError(null)
     try {
-      await deleteTaskList(list.id)
-      setLists((current) => current.filter((entry) => entry.id !== list.id))
-      setSelectedListId((current) =>
-        current === list.id
-          ? (lists.find((entry) => entry.id !== list.id)?.id ?? null)
-          : current,
-      )
-      setNotice(`Deleted “${list.name}”.`)
+      if (request.kind === 'list') {
+        await deleteTaskList(request.list.id)
+        setLists((current) => current.filter((entry) => entry.id !== request.list.id))
+        setSelectedListId((current) =>
+          current === request.list.id
+            ? (lists.find((entry) => entry.id !== request.list.id)?.id ?? null)
+            : current,
+        )
+        setNotice(`Deleted “${request.list.name}”.`)
+      } else {
+        await deleteTaskItem(request.item.id)
+        setLists((current) =>
+          current.map((list) => ({
+            ...list,
+            items: list.items.filter((entry) => entry.id !== request.item.id),
+          })),
+        )
+        setNotice('Task deleted.')
+      }
+      setDeleteRequest(null)
     } catch (caught) {
       setError(getErrorMessage(caught))
     } finally {
@@ -208,26 +222,6 @@ export function TaskLists() {
     try {
       await updateTaskItem(item.id, { is_completed: !item.is_completed })
       applyItem(item.id, (current) => ({ ...current, is_completed: !current.is_completed }))
-    } catch (caught) {
-      setError(getErrorMessage(caught))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function handleDeleteItem(item: TaskItem) {
-    if (!window.confirm(`Delete task “${item.title}”?`)) return
-    setBusy(true)
-    setError(null)
-    try {
-      await deleteTaskItem(item.id)
-      setLists((current) =>
-        current.map((list) => ({
-          ...list,
-          items: list.items.filter((entry) => entry.id !== item.id),
-        })),
-      )
-      setNotice('Task deleted.')
     } catch (caught) {
       setError(getErrorMessage(caught))
     } finally {
@@ -330,7 +324,7 @@ export function TaskLists() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => void handleDeleteList(list)}
+                        onClick={() => setDeleteRequest({ kind: 'list', list })}
                         aria-label={`Delete ${list.name}`}
                         className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-700"
                       >
@@ -462,7 +456,7 @@ export function TaskLists() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => void handleDeleteItem(item)}
+                            onClick={() => setDeleteRequest({ kind: 'item', item })}
                             aria-label={`Delete ${item.title}`}
                             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-700"
                           >
@@ -482,6 +476,23 @@ export function TaskLists() {
           )}
         </section>
       </div>
+      <ConfirmDialog
+        open={deleteRequest !== null}
+        title={deleteRequest?.kind === 'list' ? `Delete “${deleteRequest.list.name}”?` : 'Delete this task?'}
+        description={
+          deleteRequest?.kind === 'list'
+            ? `This permanently deletes the list and its ${deleteRequest.list.items.length} task(s). This action cannot be undone.`
+            : deleteRequest
+              ? `“${deleteRequest.item.title}” will be permanently deleted. This action cannot be undone.`
+              : ''
+        }
+        confirmLabel={deleteRequest?.kind === 'list' ? 'Delete list' : 'Delete task'}
+        busy={busy}
+        onConfirm={() => void handleConfirmDelete()}
+        onCancel={() => {
+          if (!busy) setDeleteRequest(null)
+        }}
+      />
     </div>
   )
 }
