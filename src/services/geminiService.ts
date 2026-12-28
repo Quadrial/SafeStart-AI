@@ -3,6 +3,7 @@ import {
   buildHierarchyControlsFromLibrary,
   buildToolboxTalkFromLibrary,
 } from '../data/hazardLibrary'
+import type { HazardPromptTemplate } from '../data/hazardLibrary'
 import type {
   AiDetectedHazard,
   HazardCategory,
@@ -52,6 +53,7 @@ export interface ControlsAndTalkInput {
   equipment: string
   selectedCategories: HazardCategory[]
   hazards: HazardItem[]
+  customTemplates?: HazardPromptTemplate[]
 }
 
 export interface ControlsAndTalkResponse {
@@ -64,7 +66,10 @@ export interface ControlsAndTalkResponse {
 export async function generateControlsAndToolboxTalk(
   input: ControlsAndTalkInput,
 ): Promise<ControlsAndTalkResponse> {
-  const controls = buildHierarchyControlsFromLibrary(input.selectedCategories)
+  const controls = buildHierarchyControlsFromLibrary(
+    input.selectedCategories,
+    input.customTemplates,
+  )
   const toolboxTalk = buildToolboxTalkFromLibrary({
     task: input.task,
     location: input.location,

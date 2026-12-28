@@ -65,6 +65,33 @@ export interface Database {
           },
         ]
       }
+      user_context_options: {
+        Row: {
+          id: string
+          user_id: string
+          option_type: 'department' | 'location' | 'hazard_prompt'
+          name: string
+          description: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          user_id?: string
+          option_type: 'department' | 'location' | 'hazard_prompt'
+          name: string
+          description?: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          option_type?: 'department' | 'location' | 'hazard_prompt'
+          name?: string
+          description?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: Record<string, never>
     Functions: Record<string, never>

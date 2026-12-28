@@ -11,6 +11,7 @@ export type HazardCategory =
   | 'Working at Height'
   | 'Electrical Work'
   | 'Nearby People'
+  | (string & {})
 
 export type SiteLocation =
   | 'Pit Bench'
@@ -18,6 +19,18 @@ export type SiteLocation =
   | 'Workshop'
   | 'Crusher Area'
   | 'Maintenance Bay'
+  | (string & {})
+
+export type ContextOptionKind = 'department' | 'location' | 'hazard_prompt'
+
+export interface UserContextOption {
+  id: string
+  user_id: string
+  option_type: ContextOptionKind
+  name: string
+  description: string
+  created_at: string
+}
 
 export type AssessmentStatus = 'Draft' | 'Pending Approval' | 'Stop-Work' | 'Approved'
 

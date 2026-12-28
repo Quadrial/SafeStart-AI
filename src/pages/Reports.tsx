@@ -33,6 +33,13 @@ export function Reports() {
       return matchesQuery && matchesRisk && matchesLocation
     })
   }, [assessments, query, riskFilter, locationFilter])
+  const reportLocations = useMemo(
+    () =>
+      Array.from(
+        new Set([...SITE_LOCATIONS.map((site) => site.id), ...assessments.map((item) => item.location)]),
+      ),
+    [assessments],
+  )
 
   async function handleCsvUpload(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
@@ -158,9 +165,9 @@ export function Reports() {
           className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm focus:border-gmc-navy focus:outline-none"
         >
           <option value="All">All Locations</option>
-          {SITE_LOCATIONS.map((site) => (
-            <option key={site.id} value={site.id}>
-              {site.label}
+          {reportLocations.map((site) => (
+            <option key={site} value={site}>
+              {SITE_LOCATIONS.find((knownSite) => knownSite.id === site)?.label ?? site}
             </option>
           ))}
         </select>

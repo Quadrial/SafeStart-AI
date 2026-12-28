@@ -8,6 +8,8 @@ import {
   CloudFog,
   LoaderCircle,
   Mountain,
+  Pencil,
+  Plus,
   ShieldAlert,
   Sparkles,
   Trash2,
@@ -17,26 +19,36 @@ import {
   Volume2,
   Zap,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
-import type { ChangeEvent, ComponentType, DragEvent } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { ChangeEvent, ComponentType, DragEvent, FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import {
   buildHazardsFromCategories,
+  createCustomHazardPromptTemplate,
   GMC_DEPARTMENTS,
   HAZARD_PROMPTS,
   SITE_LOCATIONS,
 } from '../data/hazardLibrary'
 import { evaluateHazardRating, summarizeAssessmentHazards } from '../data/riskMatrixRules'
 import {
+  createUserContextOption,
+  deleteUserContextOption,
+  fetchUserContextOptions,
+  updateUserContextOption,
+} from '../services/contextOptionService'
+import {
   generateControlsAndToolboxTalk,
   scanPhotoForHazards,
 } from '../services/geminiService'
 import type {
+  ContextOptionKind,
   HazardCategory,
   HazardItem,
   PromptResponse,
   SiteLocation,
   TakeFiveAssessment,
+  UserContextOption,
 } from '../types'
 import { compressImageFile } from '../utils/imageUtils'
 import {
@@ -48,7 +60,7 @@ import {
   upsertAssessment,
 } from '../utils/storage'
 
-const CATEGORY_ICONS: Record<HazardCategory, ComponentType<{ className?: string }>> = {
+const CATEGORY_ICONS: Partial<Record<HazardCategory, ComponentType<{ className?: string }>>> = {
   'Energy Sources': ShieldAlert,
   'Moving Vehicles': Truck,
   'Ground Conditions': Mountain,
@@ -103,6 +115,49 @@ export function NewTakeFive() {
   const [fieldErrors, setFieldErrors] = useState<
     Partial<Record<'department' | 'crewLead' | 'task' | 'equipment', string>>
   >({})
+  const [contextOptions, setContextOptions] = useState<UserContextOption[]>([])
+  const [optionsLoading, setOptionsLoading] = useState(true)
+  const [contextOptionError, setContextOptionError] = useState<string | null>(null)
+  const [optionFormType, setOptionFormType] = useState<ContextOptionKind | null>(null)
+  const [optionName, setOptionName] = useState('')
+  const [optionDescription, setOptionDescription] = useState('')
+  const [editingOptionId, setEditingOptionId] = useState<string | null>(null)
+  const [optionToDelete, setOptionToDelete] = useState<UserContextOption | null>(null)
+  const [deletingOptionId, setDeletingOptionId] = useState<string | null>(null)
+  const [savingOption, setSavingOption] = useState(false)
+
+  const customHazardPrompts = useMemo(
+    () =>
+      contextOptions
+        .filter((option) => option.option_type === 'hazard_prompt')
+        .map((option) => createCustomHazardPromptTemplate(option.name, option.description)),
+    [contextOptions],
+  )
+  const hazardPrompts = useMemo(
+    () => [...HAZARD_PROMPTS, ...customHazardPrompts],
+    [customHazardPrompts],
+  )
+
+  useEffect(() => {
+    let active = true
+    void fetchUserContextOptions()
+      .then((options) => {
+        if (active) setContextOptions(options)
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setContextOptionError(
+            err instanceof Error ? err.message : 'Unable to load your custom context options.',
+          )
+        }
+      })
+      .finally(() => {
+        if (active) setOptionsLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
 
   useEffect(() => {
     saveDraft({
@@ -168,6 +223,240 @@ export function NewTakeFive() {
     setError(null)
   }
 
+  function openOptionForm(kind: ContextOptionKind) {
+    setOptionFormType((current) => (current === kind ? null : kind))
+    setEditingOptionId(null)
+    setOptionName('')
+    setOptionDescription('')
+    setContextOptionError(null)
+  }
+
+  function startEditingOption(option: UserContextOption) {
+    setOptionFormType(option.option_type)
+    setEditingOptionId(option.id)
+    setOptionName(option.name)
+    setOptionDescription(option.description)
+    setContextOptionError(null)
+  }
+
+  function renderOptionActions(option: UserContextOption) {
+    return (
+      <span className="inline-flex shrink-0 items-center gap-1">
+        <button
+          type="button"
+          onClick={() => startEditingOption(option)}
+          aria-label={`Edit ${option.name}`}
+          title={`Edit ${option.name}`}
+          className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+        >
+          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          onClick={() => setOptionToDelete(option)}
+          aria-label={`Delete ${option.name}`}
+          title={`Delete ${option.name}`}
+          className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-lg border border-red-200 bg-white text-red-700 hover:bg-red-50"
+        >
+          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      </span>
+    )
+  }
+
+  async function handleSaveContextOption(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!optionFormType) return
+    const name = optionName.trim()
+    const description = optionDescription.trim()
+    if (!name) {
+      setContextOptionError('Enter a name for this option.')
+      return
+    }
+    if (optionFormType === 'hazard_prompt' && !description) {
+      setContextOptionError('Describe the hazard prompt so it is useful during assessment.')
+      return
+    }
+    const builtInNames =
+      optionFormType === 'department'
+        ? GMC_DEPARTMENTS
+        : optionFormType === 'location'
+          ? SITE_LOCATIONS.map((site) => site.id)
+          : HAZARD_PROMPTS.map((prompt) => prompt.category)
+    const isDuplicate = [
+      ...builtInNames,
+      ...contextOptions
+        .filter(
+          (option) =>
+            option.option_type === optionFormType && option.id !== editingOptionId,
+        )
+        .map((option) => option.name),
+    ].some((existing) => existing.toLocaleLowerCase() === name.toLocaleLowerCase())
+    if (isDuplicate) {
+      setContextOptionError('That option already exists in this list.')
+      return
+    }
+
+    setSavingOption(true)
+    setContextOptionError(null)
+    try {
+      const previous = editingOptionId
+        ? contextOptions.find((option) => option.id === editingOptionId)
+        : undefined
+      const saved = editingOptionId
+        ? await updateUserContextOption(editingOptionId, { name, description })
+        : await createUserContextOption({
+            optionType: optionFormType,
+            name,
+            description,
+          })
+      setContextOptions((current) =>
+        editingOptionId
+          ? current.map((option) => (option.id === editingOptionId ? saved : option))
+          : [...current, saved],
+      )
+      if (previous?.option_type === 'department' && department === previous.name) {
+        setDepartment(saved.name)
+      }
+      if (previous?.option_type === 'location' && location === previous.name) {
+        setLocation(saved.name)
+      }
+      if (previous?.option_type === 'hazard_prompt' && previous.name !== saved.name) {
+        setSelectedCategories((current) =>
+          current.map((category) => (category === previous.name ? saved.name : category)),
+        )
+        setPromptResponses((current) => {
+          const previousResponse = current[previous.name]
+          const next = { ...current }
+          delete next[previous.name]
+          if (previousResponse !== undefined) next[saved.name] = previousResponse
+          return next
+        })
+      }
+      setOptionFormType(null)
+      setEditingOptionId(null)
+      setOptionName('')
+      setOptionDescription('')
+    } catch (err) {
+      setContextOptionError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to save this option. Check your connection and try again.',
+      )
+    } finally {
+      setSavingOption(false)
+    }
+  }
+
+  async function handleDeleteContextOption() {
+    if (!optionToDelete) return
+    const deleted = optionToDelete
+    setDeletingOptionId(deleted.id)
+    setContextOptionError(null)
+    try {
+      await deleteUserContextOption(deleted.id)
+      setContextOptions((current) => current.filter((option) => option.id !== deleted.id))
+      if (deleted.option_type === 'department' && department === deleted.name) {
+        setDepartment(GMC_DEPARTMENTS[1])
+      }
+      if (deleted.option_type === 'location' && location === deleted.name) {
+        setLocation('Haul Road')
+      }
+      if (deleted.option_type === 'hazard_prompt') {
+        setSelectedCategories((current) =>
+          current.filter((category) => category !== deleted.name),
+        )
+        setPromptResponses((current) => {
+          const next = { ...current }
+          delete next[deleted.name]
+          return next
+        })
+      }
+      if (editingOptionId === deleted.id) {
+        setEditingOptionId(null)
+        setOptionFormType(null)
+      }
+      setOptionToDelete(null)
+    } catch (err) {
+      setOptionToDelete(null)
+      setContextOptionError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to delete this option. Check your connection and try again.',
+      )
+    } finally {
+      setDeletingOptionId(null)
+    }
+  }
+
+  function renderOptionForm(kind: ContextOptionKind) {
+    if (optionFormType !== kind) return null
+    const title =
+      kind === 'department'
+        ? editingOptionId ? 'Edit department' : 'Add department'
+        : kind === 'location'
+          ? editingOptionId ? 'Edit location' : 'Add location'
+          : editingOptionId ? 'Edit quick hazard prompt' : 'Add quick hazard prompt'
+    return (
+      <form
+        onSubmit={(event) => void handleSaveContextOption(event)}
+        className="mt-3 space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3"
+      >
+        <p className="text-xs font-bold text-slate-800">{title}</p>
+        <label className="block space-y-1">
+          <span className="text-xs font-medium text-slate-700">
+            {kind === 'hazard_prompt' ? 'Prompt title *' : 'Name *'}
+          </span>
+          <input
+            autoFocus
+            maxLength={80}
+            value={optionName}
+            onChange={(event) => setOptionName(event.target.value)}
+            className="min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm focus:border-gmc-navy focus:outline-none"
+            required
+          />
+        </label>
+        {kind !== 'department' ? (
+          <label className="block space-y-1">
+            <span className="text-xs font-medium text-slate-700">
+              {kind === 'hazard_prompt' ? 'Hazard details *' : 'Description (optional)'}
+            </span>
+            <textarea
+              maxLength={240}
+              rows={2}
+              value={optionDescription}
+              onChange={(event) => setOptionDescription(event.target.value)}
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-gmc-navy focus:outline-none"
+              required={kind === 'hazard_prompt'}
+            />
+          </label>
+        ) : null}
+        {kind === 'hazard_prompt' ? (
+          <p className="text-xs text-amber-800">
+            Added prompts start pending at 3×3 (Medium). Review and adjust the risk matrix for the actual job.
+          </p>
+        ) : null}
+        {contextOptionError ? (
+          <p role="alert" className="text-xs font-medium text-red-700">{contextOptionError}</p>
+        ) : null}
+        <button
+          type="submit"
+          disabled={savingOption || optionsLoading}
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-gmc-navy px-3 text-xs font-bold text-white disabled:opacity-60"
+        >
+          {savingOption ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Check className="h-3.5 w-3.5" aria-hidden="true" />}
+          {editingOptionId
+            ? 'Save changes'
+            : kind === 'hazard_prompt'
+              ? 'Add Hazard'
+              : kind === 'department'
+                ? 'Add Department'
+                : 'Add Location'}
+        </button>
+      </form>
+    )
+  }
+
   async function processPhotoFile(file: File | undefined) {
     if (!file) return
     if (!file.type.startsWith('image/')) {
@@ -219,7 +508,7 @@ export function NewTakeFive() {
   }
 
   function validateStep2(): boolean {
-    const unanswered = HAZARD_PROMPTS.filter((prompt) => !promptResponses[prompt.category]).length
+    const unanswered = hazardPrompts.filter((prompt) => !promptResponses[prompt.category]).length
     if (unanswered > 0) {
       setError(`Answer all ${unanswered} remaining hazard prompt(s) before continuing.`)
       return false
@@ -249,7 +538,13 @@ export function NewTakeFive() {
     try {
       const id = `gmc-${Date.now()}`
       const existingCount = loadAssessments().length
-      const promptHazards = buildHazardsFromCategories(selectedCategories, task, location, id)
+      const promptHazards = buildHazardsFromCategories(
+        selectedCategories,
+        task,
+        location,
+        id,
+        customHazardPrompts,
+      )
 
       let aiHazards: HazardItem[] = []
       let aiScanUsed = false
@@ -295,6 +590,7 @@ export function NewTakeFive() {
         equipment: equipment.trim(),
         selectedCategories,
         hazards: allHazards,
+        customTemplates: customHazardPrompts,
       })
 
       const completedAt = new Date().toISOString()
@@ -429,6 +725,14 @@ export function NewTakeFive() {
 
       {/* Form Card */}
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-6">
+        {optionsLoading ? (
+          <p className="mb-4 text-xs text-slate-500">Loading your personal context options…</p>
+        ) : null}
+        {contextOptionError && !optionFormType ? (
+          <div role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+            {contextOptionError}
+          </div>
+        ) : null}
         {step === 1 ? (
           <div className="space-y-5">
             <div>
@@ -439,9 +743,20 @@ export function NewTakeFive() {
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <label className="block space-y-1.5">
-                <span className="text-xs font-semibold text-slate-700">Department *</span>
+              <div className="block space-y-1.5">
+                <span className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-700">
+                  <label htmlFor="department">Department *</label>
+                  <button
+                    type="button"
+                    onClick={() => openOptionForm('department')}
+                    className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-gmc-navy hover:bg-gmc-navy-soft"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    Add
+                  </button>
+                </span>
                 <select
+                  id="department"
                   value={department}
                   onChange={(e) => setDepartment(e.target.value)}
                   className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-gmc-navy focus:ring-2 focus:ring-gmc-navy/20 focus:outline-none"
@@ -451,8 +766,27 @@ export function NewTakeFive() {
                       {dept}
                     </option>
                   ))}
+                  {contextOptions
+                    .filter((option) => option.option_type === 'department')
+                    .map((option) => (
+                      <option key={option.id} value={option.name}>
+                        {option.name}
+                      </option>
+                    ))}
                 </select>
-              </label>
+                {contextOptions
+                  .filter((option) => option.option_type === 'department')
+                  .map((option) => (
+                    <div
+                      key={option.id}
+                      className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5"
+                    >
+                      <span className="min-w-0 truncate text-xs text-slate-700">{option.name}</span>
+                      {renderOptionActions(option)}
+                    </div>
+                  ))}
+                {renderOptionForm('department')}
+              </div>
 
               <label className="block space-y-1.5">
                 <span className="text-xs font-semibold text-slate-700">Crew Lead / Name *</span>
@@ -477,9 +811,28 @@ export function NewTakeFive() {
             </div>
 
             <div className="space-y-2">
-              <span className="block text-xs font-semibold text-slate-700">Location *</span>
+              <span className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-700">
+                Location *
+                <button
+                  type="button"
+                  onClick={() => openOptionForm('location')}
+                  className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-gmc-navy hover:bg-gmc-navy-soft"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  Add
+                </button>
+              </span>
               <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 sm:grid-cols-3">
-                {SITE_LOCATIONS.map((site) => {
+                {[
+                  ...SITE_LOCATIONS,
+                  ...contextOptions
+                    .filter((option) => option.option_type === 'location')
+                    .map((option) => ({
+                      id: option.name,
+                      label: option.name,
+                      description: option.description || 'Personal location',
+                    })),
+                ].map((site) => {
                   const active = location === site.id
                   return (
                     <button
@@ -500,6 +853,18 @@ export function NewTakeFive() {
                   )
                 })}
               </div>
+              {contextOptions
+                .filter((option) => option.option_type === 'location')
+                .map((option) => (
+                  <div
+                    key={option.id}
+                    className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5"
+                  >
+                    <span className="min-w-0 truncate text-xs text-slate-700">{option.name}</span>
+                    {renderOptionActions(option)}
+                  </div>
+                ))}
+              {renderOptionForm('location')}
             </div>
 
             <div className="space-y-2">
@@ -575,16 +940,32 @@ export function NewTakeFive() {
                   Tap every hazard you can see or expect during this task.
                 </p>
               </div>
-              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
-                {selectedCategories.length} selected
-              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => openOptionForm('hazard_prompt')}
+                  className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-gmc-navy-border bg-gmc-navy-soft px-2.5 text-xs font-bold text-gmc-navy"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  Add prompt
+                </button>
+                <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                  {selectedCategories.length} selected
+                </span>
+              </div>
             </div>
 
+            {renderOptionForm('hazard_prompt')}
+
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
-              {HAZARD_PROMPTS.map((prompt) => {
-                const Icon = CATEGORY_ICONS[prompt.category]
+              {hazardPrompts.map((prompt) => {
+                const Icon = CATEGORY_ICONS[prompt.category] ?? ShieldAlert
                 const response = promptResponses[prompt.category]
                 const active = response === 'yes'
+                const customOption = contextOptions.find(
+                  (option) =>
+                    option.option_type === 'hazard_prompt' && option.name === prompt.category,
+                )
                 return (
                   <article
                     key={prompt.category}
@@ -603,7 +984,10 @@ export function NewTakeFive() {
                         <Icon className="h-5 w-5" aria-hidden="true" />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="text-sm font-bold text-slate-900">{prompt.category}</span>
+                        <span className="flex items-start justify-between gap-2">
+                          <span className="text-sm font-bold text-slate-900">{prompt.category}</span>
+                          {customOption ? renderOptionActions(customOption) : null}
+                        </span>
                         <span className="mt-0.5 block text-xs leading-snug text-slate-500">
                           {prompt.shortPrompt}
                         </span>
@@ -797,6 +1181,25 @@ export function NewTakeFive() {
           )}
         </div>
       </div>
+      <ConfirmDialog
+        open={optionToDelete !== null}
+        title={`Delete ${optionToDelete?.name ?? 'custom option'}?`}
+        description={
+          optionToDelete
+            ? `This removes the custom ${optionToDelete.option_type.replace('_', ' ')} from your account. ${
+                optionToDelete.option_type === 'hazard_prompt'
+                  ? 'If selected, it will also be removed from this draft.'
+                  : 'If selected in this draft, the built-in default will be selected instead.'
+              } Existing assessments will not be changed.`
+            : ''
+        }
+        confirmLabel="Delete option"
+        busy={deletingOptionId !== null}
+        onConfirm={() => void handleDeleteContextOption()}
+        onCancel={() => {
+          if (deletingOptionId === null) setOptionToDelete(null)
+        }}
+      />
     </div>
   )
 }

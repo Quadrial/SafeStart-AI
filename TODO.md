@@ -68,5 +68,6 @@ The following UI improvements must strengthen SafeStart AI's core safety outcome
 - [x] **Server-Side Task Lists:** Store named personal task lists and their items in Supabase PostgreSQL so users can access their lists across devices.
 - [x] **Strict Personal Data Isolation:** Enable Supabase RLS policies for list and item reads/writes/deletes, validating item ownership through its parent list.
 - [x] **List and Item Management:** Support list create/rename/delete and item add/edit/complete/reopen/delete, confirmation before deletion, filters, and open-item counts.
+- [x] **Personal Take Five Options:** Allow authenticated users to add, edit, and delete private departments, locations, and quick hazard prompts, protected by Supabase RLS. Custom prompt hazards start pending at 3×3 and require human review against the task's actual conditions.
 - [ ] **Safety Assessment Sync:** Migrate Take Five assessments and drafts from `localStorage` to account-owned server storage for multi-device access.
 - [ ] **Department Roles & Access:** Define and enforce supervisor/H&S department-level access to assessments. Until role policies exist, assessment access remains personal/local and no cross-user supervisor access is granted.

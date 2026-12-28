@@ -173,8 +173,37 @@ export const HAZARD_PROMPTS: HazardPromptTemplate[] = [
   },
 ]
 
-export function getHazardPromptTemplate(category: HazardCategory): HazardPromptTemplate {
-  return HAZARD_PROMPTS.find((item) => item.category === category) ?? HAZARD_PROMPTS[0]
+export function createCustomHazardPromptTemplate(
+  category: HazardCategory,
+  description: string,
+): HazardPromptTemplate {
+  return {
+    category,
+    shortPrompt: description,
+    defaultTitle: category,
+    defaultLikelihood: 3,
+    defaultSeverity: 3,
+    reason: `User-added hazard prompt: ${description} Confirm the hazard and controls against actual site conditions.`,
+    regulatoryRef: 'Custom prompt — verify applicable GMC site procedures and L.I. 2182 requirements.',
+    controls: {
+      Eliminate: ['Stop work and remove the exposure where practicable before resuming.'],
+      Substitute: ['Use a lower-risk method or equipment where available.'],
+      Engineer: ['Apply suitable guarding, barriers, or physical separation for the identified hazard.'],
+      Admin: ['Complete a task-specific assessment, brief the crew, and confirm controls with a competent supervisor.'],
+      PPE: ['Select task-appropriate, site-approved PPE after higher-order controls are considered.'],
+    },
+  }
+}
+
+export function getHazardPromptTemplate(
+  category: HazardCategory,
+  customTemplates: HazardPromptTemplate[] = [],
+): HazardPromptTemplate {
+  return (
+    HAZARD_PROMPTS.find((item) => item.category === category) ??
+    customTemplates.find((item) => item.category === category) ??
+    createCustomHazardPromptTemplate(category, 'Assess the specific hazard and its exposure.')
+  )
 }
 
 export function buildHazardsFromCategories(
@@ -182,6 +211,7 @@ export function buildHazardsFromCategories(
   taskText: string,
   location: SiteLocation,
   prefix = 'haz',
+  customTemplates: HazardPromptTemplate[] = [],
 ): HazardItem[] {
   const lowerTask = taskText.toLowerCase()
   const isTyreTask =
@@ -189,7 +219,7 @@ export function buildHazardsFromCategories(
   const isHaulRoad = location === 'Haul Road'
 
   return categories.map((category, index) => {
-    const template = getHazardPromptTemplate(category)
+    const template = getHazardPromptTemplate(category, customTemplates)
     let likelihood = template.defaultLikelihood
     let severity = template.defaultSeverity
     let title = template.defaultTitle
@@ -285,10 +315,13 @@ export function buildFallbackAiPhotoHazards(
   return suggestions
 }
 
-export function buildHierarchyControlsFromLibrary(categories: HazardCategory[]): HierarchyControls {
+export function buildHierarchyControlsFromLibrary(
+  categories: HazardCategory[],
+  customTemplates: HazardPromptTemplate[] = [],
+): HierarchyControls {
   const unique = (items: string[]) => Array.from(new Set(items)).slice(0, 5)
   const sourceTemplates = (categories.length > 0 ? categories : (['Moving Vehicles'] as HazardCategory[])).map(
-    (category) => getHazardPromptTemplate(category),
+    (category) => getHazardPromptTemplate(category, customTemplates),
   )
 
   return {
