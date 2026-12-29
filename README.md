@@ -37,7 +37,7 @@ The app also includes the private **My Lists** workflow: each authenticated user
    VITE_GEMINI_API_KEY=your_gemini_key
    ```
 
-   The Supabase publishable key is intended for client apps; RLS is the security boundary. Do not put database passwords or the Supabase `service_role` key in `VITE_*` variables or commit `.env`.
+   If your project provides the legacy anon key instead, use `VITE_SUPABASE_ANON_KEY` in place of `VITE_SUPABASE_PUBLISHABLE_KEY`. The app accepts either name. The Supabase publishable/anon key is intended for client apps; RLS is the security boundary. Do not put database passwords or the Supabase `service_role` key in `VITE_*` variables or commit `.env`.
 
 ## Run locally
 
@@ -63,7 +63,7 @@ npm run lint
 
 ## Deployment
 
-Deploy the Vite output directory `dist` to Netlify or another static host. Set `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, and (if needed) `VITE_GEMINI_API_KEY` in the host's environment settings and rebuild. Add the deployed site URL to Supabase's allowed redirect URLs. `public/_redirects` includes the Netlify SPA fallback so direct route refreshes reach the React app.
+Deploy the Vite output directory `dist` to Netlify or another static host. Set `VITE_SUPABASE_URL` and either `VITE_SUPABASE_PUBLISHABLE_KEY` or `VITE_SUPABASE_ANON_KEY` in the host's environment settings before building; Vite embeds these values at build time, so rebuild/redeploy after changing them. If either required setting is missing, the auth page explains why sign-in and account creation are unavailable. Add the deployed site URL to Supabase's allowed redirect URLs. `public/_redirects` includes the Netlify SPA fallback so direct route refreshes reach the React app.
 
 ## Data and security notes
 

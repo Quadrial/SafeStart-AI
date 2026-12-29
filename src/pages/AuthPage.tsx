@@ -129,6 +129,12 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
               </p>
             </div>
 
+            {!configured ? (
+              <FeedbackNotice kind="error" title="Authentication is not configured">
+                The deployed build needs VITE_SUPABASE_URL and either VITE_SUPABASE_PUBLISHABLE_KEY or
+                VITE_SUPABASE_ANON_KEY. Add them to your hosting environment and rebuild/redeploy.
+              </FeedbackNotice>
+            ) : null}
             {sessionError ? <FeedbackNotice kind="error" title="Session could not be restored">{sessionError}</FeedbackNotice> : null}
             {error ? <FeedbackNotice kind="error" title="Please check your details">{error}</FeedbackNotice> : null}
 
@@ -279,7 +285,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
             disabled={!configured || busy}
             className="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-gmc-navy px-4 text-sm font-bold text-white transition-colors hover:bg-gmc-navy-dark disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {busy ? 'Please wait...' : isLogin ? 'Sign in' : 'Create account'}
+            {busy ? 'Please wait...' : !configured ? 'Authentication unavailable' : isLogin ? 'Sign in' : 'Create account'}
           </button>
             </form>
           </div>
