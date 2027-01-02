@@ -11,7 +11,6 @@ import {
   Pencil,
   Plus,
   ShieldAlert,
-  Sparkles,
   Trash2,
   Truck,
   Upload,
@@ -32,6 +31,11 @@ import {
 } from '../data/hazardLibrary'
 import { evaluateHazardRating, summarizeAssessmentHazards } from '../data/riskMatrixRules'
 import {
+  fetchAssessmentsFromDb,
+  logAiPromptToDb,
+  saveAssessmentToDb,
+} from '../services/assessmentService'
+import {
   createUserContextOption,
   deleteUserContextOption,
   fetchUserContextOptions,
@@ -41,6 +45,7 @@ import {
   generateControlsAndToolboxTalk,
   scanPhotoForHazards,
 } from '../services/geminiService'
+import type { CapturedPromptLog } from '../services/geminiService'
 import type {
   ContextOptionKind,
   HazardCategory,
@@ -54,10 +59,8 @@ import { compressImageFile } from '../utils/imageUtils'
 import {
   clearDraft,
   generateReferenceCode,
-  loadAssessments,
   loadDraft,
   saveDraft,
-  upsertAssessment,
 } from '../utils/storage'
 
 const CATEGORY_ICONS: Partial<Record<HazardCategory, ComponentType<{ className?: string }>>> = {
@@ -188,28 +191,6 @@ export function NewTakeFive() {
     photoFileName,
     startedAt,
   ])
-
-  function applyTyreDemoPreset() {
-    setDepartment('Heavy Equipment Maintenance')
-    setLocation('Haul Road')
-    setShift('Day Shift')
-    setCrewLead('Kwame Mensah')
-    setTask('Rear inner tyre change on haul truck near active haul lane')
-    setEquipment('CAT 777 Dump Truck (#HT-14)')
-    setSelectedCategories(['Energy Sources', 'Moving Vehicles', 'Ground Conditions', 'Dust'])
-    setPromptResponses({
-      'Energy Sources': 'yes',
-      'Moving Vehicles': 'yes',
-      'Ground Conditions': 'yes',
-      Dust: 'yes',
-      Noise: 'no',
-      'Working at Height': 'no',
-      'Electrical Work': 'no',
-      'Nearby People': 'no',
-    })
-    setNotes('Truck stopped on south haul ramp shoulder. Active dump trucks passing nearby.')
-    setError(null)
-  }
 
   function setPromptResponse(category: HazardCategory, response: PromptResponse) {
     setPromptResponses((prev) => ({ ...prev, [category]: response }))
@@ -439,20 +420,36 @@ export function NewTakeFive() {
         {contextOptionError ? (
           <p role="alert" className="text-xs font-medium text-red-700">{contextOptionError}</p>
         ) : null}
-        <button
-          type="submit"
-          disabled={savingOption || optionsLoading}
-          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-gmc-navy px-3 text-xs font-bold text-white disabled:opacity-60"
-        >
-          {savingOption ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Check className="h-3.5 w-3.5" aria-hidden="true" />}
-          {editingOptionId
-            ? 'Save changes'
-            : kind === 'hazard_prompt'
-              ? 'Add Hazard'
-              : kind === 'department'
-                ? 'Add Department'
-                : 'Add Location'}
-        </button>
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <button
+            type="submit"
+            disabled={savingOption || optionsLoading}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-gmc-navy px-3 text-xs font-bold text-white hover:bg-gmc-navy-dark disabled:opacity-60"
+          >
+            {savingOption ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Check className="h-3.5 w-3.5" aria-hidden="true" />}
+            {editingOptionId
+              ? 'Save changes'
+              : kind === 'hazard_prompt'
+                ? 'Add Hazard'
+                : kind === 'department'
+                  ? 'Add Department'
+                  : 'Add Location'}
+          </button>
+          <button
+            type="button"
+            disabled={savingOption}
+            onClick={() => {
+              setOptionFormType(null)
+              setEditingOptionId(null)
+              setOptionName('')
+              setOptionDescription('')
+              setContextOptionError(null)
+            }}
+            className="inline-flex min-h-9 items-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60"
+          >
+            Cancel
+          </button>
+        </div>
       </form>
     )
   }
@@ -537,7 +534,7 @@ export function NewTakeFive() {
     setSubmitting(true)
     try {
       const id = `gmc-${Date.now()}`
-      const existingCount = loadAssessments().length
+      const existingAssessments = await fetchAssessmentsFromDb()
       const promptHazards = buildHazardsFromCategories(
         selectedCategories,
         task,
@@ -549,6 +546,7 @@ export function NewTakeFive() {
       let aiHazards: HazardItem[] = []
       let aiScanUsed = false
       let aiScanFallback = false
+      const promptLogsToSave: CapturedPromptLog[] = []
 
       if (photoDataUrl) {
         aiScanUsed = true
@@ -556,13 +554,20 @@ export function NewTakeFive() {
         const scanResult = await scanPhotoForHazards({
           base64Image: base64,
           mimeType: photoMimeType,
-          task: task.trim(),
+          department: department.trim(),
           location,
+          shift,
+          crewLead: crewLead.trim(),
+          task: task.trim(),
           equipment: equipment.trim(),
           selectedCategories,
+          promptResponses,
           notes: notes.trim(),
+          photoFileName,
+          photoAttached: true,
         })
         aiScanFallback = scanResult.usedFallback
+        promptLogsToSave.push(scanResult.promptLog)
         aiHazards = scanResult.hazards.map((detected, index) => {
           const evaluated = evaluateHazardRating(
             detected.suggestedLikelihood,
@@ -585,13 +590,21 @@ export function NewTakeFive() {
 
       const allHazards = [...aiHazards, ...promptHazards]
       const generated = await generateControlsAndToolboxTalk({
-        task: task.trim(),
+        department: department.trim(),
         location,
+        shift,
+        crewLead: crewLead.trim(),
+        task: task.trim(),
         equipment: equipment.trim(),
         selectedCategories,
+        promptResponses,
+        notes: notes.trim(),
+        photoFileName,
+        photoAttached: Boolean(photoDataUrl),
         hazards: allHazards,
         customTemplates: customHazardPrompts,
       })
+      promptLogsToSave.push(generated.promptLog)
 
       const completedAt = new Date().toISOString()
       const durationSeconds = Math.max(
@@ -602,7 +615,7 @@ export function NewTakeFive() {
 
       const assessment: TakeFiveAssessment = {
         id,
-        referenceCode: generateReferenceCode(existingCount),
+        referenceCode: generateReferenceCode(existingAssessments),
         department: department.trim(),
         location,
         task: task.trim(),
@@ -611,12 +624,14 @@ export function NewTakeFive() {
         crewLead: crewLead.trim(),
         notes: notes.trim(),
         selectedCategories,
+        promptResponses,
         photoDataUrl,
         photoFileName,
         hazards: allHazards,
         controls: generated.controls,
         controlsSource: generated.usedFallback ? 'library' : 'gemini',
         toolboxTalk: generated.toolboxTalk,
+        aiSummary: generated.aiSummary,
         status: summary.status,
         highestConfirmedLevel: summary.highestConfirmedLevel,
         highestConfirmedScore: summary.highestConfirmedScore,
@@ -628,9 +643,21 @@ export function NewTakeFive() {
         aiScanFallback,
       }
 
-      upsertAssessment(assessment)
+      const saved = await saveAssessmentToDb(assessment)
+      for (const log of promptLogsToSave) {
+        await logAiPromptToDb({
+          assessmentId: saved.id,
+          interactionType: log.interactionType,
+          model: log.model,
+          promptText: log.promptText,
+          responseText: log.responseText,
+          usedFallback: log.usedFallback,
+          photoAttached: log.photoAttached,
+          errorMessage: log.errorMessage,
+        })
+      }
       clearDraft()
-      navigate(`/assessments/${assessment.id}`)
+      navigate(`/assessments/${saved.id}`)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create Take Five assessment.')
     } finally {
@@ -640,24 +667,13 @@ export function NewTakeFive() {
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-5 sm:space-y-6">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-            Start New Take Five
-          </h1>
-          <p className="mt-0.5 text-xs text-slate-600 sm:text-sm">
-            Complete in under 3 minutes before starting work at GMC Nsuta.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={applyTyreDemoPreset}
-          className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-gmc-navy-border bg-gmc-navy-soft px-3 py-2 text-xs font-semibold text-gmc-navy transition-colors hover:bg-[#d7e5f2] sm:w-auto"
-        >
-          <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          Load Tyre-Change Demo
-        </button>
+      <div>
+        <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+          Start New Take Five
+        </h1>
+        <p className="mt-0.5 text-xs text-slate-600 sm:text-sm">
+          Complete in under 3 minutes before starting work at GMC Nsuta.
+        </p>
       </div>
 
       {/* Stepper */}
@@ -1127,18 +1143,37 @@ export function NewTakeFive() {
               />
             </label>
 
-            <div className="rounded-xl bg-slate-50 p-3.5 text-xs text-slate-600">
-              <p className="font-semibold text-slate-900">Summary ready to submit:</p>
-              <p className="mt-1">
-                {location} · {task || 'No task yet'} · {selectedCategories.length} hazard prompt(s)
-                {photoDataUrl ? ' · Photo attached' : ''}
+            <div className="space-y-2 rounded-xl bg-slate-50 p-3.5 text-xs text-slate-600">
+              <p className="font-semibold text-slate-900">Included in this safety review:</p>
+              <p>
+                <span className="font-medium text-slate-800">{department}</span> · {location} ·{' '}
+                {shift} · {equipment || 'No equipment'}
               </p>
+              <p className="truncate">{task || 'No task description entered'}</p>
+              <div className="flex flex-wrap gap-1.5 pt-0.5">
+                <span className="rounded-md bg-white px-2 py-0.5 font-medium text-slate-700 ring-1 ring-inset ring-slate-200">
+                  {selectedCategories.length} hazard(s) flagged
+                </span>
+                <span className="rounded-md bg-white px-2 py-0.5 font-medium text-slate-700 ring-1 ring-inset ring-slate-200">
+                  {Object.values(promptResponses).filter((v) => v === 'skipped').length} skipped
+                </span>
+                {notes.trim() ? (
+                  <span className="rounded-md bg-white px-2 py-0.5 font-medium text-slate-700 ring-1 ring-inset ring-slate-200">
+                    Field notes attached
+                  </span>
+                ) : null}
+                {photoDataUrl ? (
+                  <span className="rounded-md bg-gmc-navy-soft px-2 py-0.5 font-semibold text-gmc-navy">
+                    Photo attached
+                  </span>
+                ) : null}
+              </div>
             </div>
           </div>
         ) : null}
 
         {/* Wizard Navigation Footer */}
-        <div className="sticky bottom-16 z-20 -mx-4 mt-6 flex flex-col-reverse gap-2.5 border-t border-slate-200 bg-white/95 px-4 pt-4 pb-3 backdrop-blur-xs sm:relative sm:bottom-auto sm:mx-0 sm:flex-row sm:items-center sm:justify-between sm:bg-transparent sm:px-0 sm:pb-0 lg:pb-0">
+        <div className="sticky bottom-[calc(3.75rem+env(safe-area-inset-bottom,0px))] z-20 -mx-4 mt-6 flex flex-col-reverse gap-2.5 border-t border-slate-200 bg-white/95 px-4 pt-4 pb-3 backdrop-blur-xs sm:relative sm:bottom-auto sm:mx-0 sm:flex-row sm:items-center sm:justify-between sm:bg-transparent sm:px-0 sm:pb-0 lg:pb-0">
           {step > 1 ? (
             <button
               type="button"
@@ -1176,7 +1211,7 @@ export function NewTakeFive() {
               ) : (
                 <Check className="h-4 w-4" aria-hidden="true" />
               )}
-              {submitting ? 'Building Risk Assessment...' : 'Generate Assessment'}
+              {submitting ? 'Analyzing Take Five...' : 'Generate Assessment'}
             </button>
           )}
         </div>

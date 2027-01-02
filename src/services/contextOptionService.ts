@@ -66,21 +66,15 @@ export async function updateUserContextOption(
   id: string,
   input: { name: string; description?: string },
 ): Promise<UserContextOption> {
-  const client = getClient()
   const name = input.name.trim()
   const description = input.description?.trim() ?? ''
-  const { error } = await client
+  const { data, error } = await getClient()
     .from('user_context_options')
     .update({ name, description })
     .eq('id', id)
-  if (error) throw getContextOptionError(error)
-
-  const { data, error: verificationError } = await client
-    .from('user_context_options')
     .select('*')
-    .eq('id', id)
     .maybeSingle()
-  if (verificationError) throw getContextOptionError(verificationError)
+  if (error) throw getContextOptionError(error)
   if (!data || data.name !== name || data.description !== description) {
     throw new Error(
       'Supabase did not save this edit. Verify migration 202612280003_manage_user_context_options.sql was run in the same project and that the signed-in user owns this option.',
@@ -90,22 +84,16 @@ export async function updateUserContextOption(
 }
 
 export async function deleteUserContextOption(id: string): Promise<void> {
-  const client = getClient()
-  const { error } = await client
+  const { data, error } = await getClient()
     .from('user_context_options')
     .delete()
     .eq('id', id)
-  if (error) throw getContextOptionError(error)
-
-  const { data, error: verificationError } = await client
-    .from('user_context_options')
     .select('id')
-    .eq('id', id)
     .maybeSingle()
-  if (verificationError) throw getContextOptionError(verificationError)
-  if (data) {
+  if (error) throw getContextOptionError(error)
+  if (!data) {
     throw new Error(
-      'Supabase still returns this option after deletion. Verify migration 202612280003_manage_user_context_options.sql was run in the same project and that the signed-in user owns this option.',
+      'Supabase did not delete this option. Verify migration 202612280003_manage_user_context_options.sql was run in the same project and that the signed-in user owns this option.',
     )
   }
 }

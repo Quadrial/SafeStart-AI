@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   /* Official GMC brand palette extracted from ghamang.com.gh */
@@ -28,7 +30,162 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     -webkit-tap-highlight-color: transparent;
+    transition: background-color 180ms ease, color 180ms ease;
   }
+
+  .dark body {
+    background-color: #0f1419;
+    color: #f1f5f9;
+  }
+}
+
+/* Global dark-mode surface & text harmonization so every route stays crisp and legible */
+.dark .bg-white,
+.dark .bg-white\/95 {
+  background-color: #182028;
+}
+
+.dark .bg-red-600 .bg-white {
+  background-color: #ffffff;
+  color: #b91c1c;
+}
+
+.dark .bg-slate-50,
+.dark .bg-slate-50\/70 {
+  background-color: #121820;
+}
+
+.dark .bg-slate-100 {
+  background-color: #1f2933;
+}
+
+.dark .border-slate-100,
+.dark .border-slate-200,
+.dark .border-slate-300 {
+  border-color: #2a3644;
+}
+
+.dark .divide-slate-100 > :not(:first-child),
+.dark .divide-slate-200 > :not(:first-child) {
+  border-color: #25313e;
+}
+
+.dark .text-slate-900,
+.dark .text-gmc-dark {
+  color: #f1f5f9;
+}
+
+.dark .text-slate-800 {
+  color: #e2e8f0;
+}
+
+.dark .text-slate-700 {
+  color: #cbd5e1;
+}
+
+.dark .text-slate-600 {
+  color: #94a3b8;
+}
+
+.dark .text-slate-500 {
+  color: #8494a7;
+}
+
+.dark .bg-gmc-navy-soft,
+.dark .bg-gmc-navy-soft\/70 {
+  background-color: rgba(0, 86, 166, 0.22);
+}
+
+.dark .border-gmc-navy-border {
+  border-color: rgba(96, 165, 250, 0.35);
+}
+
+.dark .text-gmc-navy,
+.dark .text-gmc-navy-dark {
+  color: #7eb8f0;
+}
+
+.dark .hover\:bg-slate-50:hover,
+.dark .hover\:bg-slate-100:hover,
+.dark .hover\:bg-slate-200:hover {
+  background-color: #222e3a;
+}
+
+.dark .hover\:text-slate-900:hover,
+.dark .hover\:text-gmc-dark:hover {
+  color: #ffffff;
+}
+
+.dark input,
+.dark select,
+.dark textarea {
+  background-color: #111820;
+  color: #f1f5f9;
+  border-color: #334252;
+}
+
+.dark input::placeholder,
+.dark textarea::placeholder {
+  color: #64748b;
+}
+
+.dark dialog {
+  background-color: #182028;
+  color: #f1f5f9;
+  border-color: #2a3644;
+}
+
+.dark .bg-amber-50 {
+  background-color: rgba(217, 119, 6, 0.16);
+}
+
+.dark .border-amber-200,
+.dark .border-amber-300 {
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+.dark .text-amber-950,
+.dark .text-amber-900,
+.dark .text-amber-800 {
+  color: #fcd34d;
+}
+
+.dark .bg-emerald-50 {
+  background-color: rgba(5, 150, 105, 0.16);
+}
+
+.dark .border-emerald-200 {
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+.dark .text-emerald-900,
+.dark .text-emerald-800,
+.dark .text-emerald-700 {
+  color: #6ee7b7;
+}
+
+.dark .bg-red-50,
+.dark .bg-red-50\/30 {
+  background-color: rgba(220, 38, 38, 0.16);
+}
+
+.dark .border-red-200,
+.dark .border-red-300 {
+  border-color: rgba(248, 113, 113, 0.38);
+}
+
+.dark .text-red-900,
+.dark .text-red-800,
+.dark .text-red-700 {
+  color: #fca5a5;
+}
+
+.dark .bg-orange-50 {
+  background-color: rgba(234, 88, 12, 0.18);
+}
+
+.dark .text-orange-800 {
+  color: #fdba74;
 }
 
 .pb-safe {

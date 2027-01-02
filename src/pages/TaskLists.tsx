@@ -99,10 +99,13 @@ export function TaskLists() {
     }
     setBusy(true)
     setError(null)
+    setNotice(null)
     try {
       const list = await createTaskList(newListName)
       setLists((current) => [list, ...current])
       setSelectedListId(list.id)
+      setEditingItemId(null)
+      setEditingItemTitle('')
       setNewListName('')
       setNotice(`Created “${list.name}”.`)
     } catch (caught) {
@@ -120,6 +123,7 @@ export function TaskLists() {
     }
     setBusy(true)
     setError(null)
+    setNotice(null)
     try {
       await renameTaskList(editingListId, editingListName)
       setLists((current) =>
@@ -129,6 +133,7 @@ export function TaskLists() {
       )
       setNotice('List renamed.')
       setEditingListId(null)
+      setEditingListName('')
     } catch (caught) {
       setError(getErrorMessage(caught))
     } finally {
@@ -141,15 +146,23 @@ export function TaskLists() {
     const request = deleteRequest
     setBusy(true)
     setError(null)
+    setNotice(null)
     try {
       if (request.kind === 'list') {
         await deleteTaskList(request.list.id)
-        setLists((current) => current.filter((entry) => entry.id !== request.list.id))
+        const remainingLists = lists.filter((entry) => entry.id !== request.list.id)
+        setLists(remainingLists)
         setSelectedListId((current) =>
-          current === request.list.id
-            ? (lists.find((entry) => entry.id !== request.list.id)?.id ?? null)
-            : current,
+          current === request.list.id ? (remainingLists[0]?.id ?? null) : current,
         )
+        if (editingListId === request.list.id) {
+          setEditingListId(null)
+          setEditingListName('')
+        }
+        if (editingItemId && request.list.items.some((entry) => entry.id === editingItemId)) {
+          setEditingItemId(null)
+          setEditingItemTitle('')
+        }
         setNotice(`Deleted “${request.list.name}”.`)
       } else {
         await deleteTaskItem(request.item.id)
@@ -159,6 +172,10 @@ export function TaskLists() {
             items: list.items.filter((entry) => entry.id !== request.item.id),
           })),
         )
+        if (editingItemId === request.item.id) {
+          setEditingItemId(null)
+          setEditingItemTitle('')
+        }
         setNotice('Task deleted.')
       }
       setDeleteRequest(null)
@@ -178,6 +195,7 @@ export function TaskLists() {
     }
     setBusy(true)
     setError(null)
+    setNotice(null)
     try {
       const item = await createTaskItem(selectedList.id, newItemTitle)
       setLists((current) =>
@@ -204,10 +222,12 @@ export function TaskLists() {
     if (!item) return
     setBusy(true)
     setError(null)
+    setNotice(null)
     try {
       await updateTaskItem(item.id, { title: editingItemTitle.trim() })
       applyItem(item.id, (current) => ({ ...current, title: editingItemTitle.trim() }))
       setEditingItemId(null)
+      setEditingItemTitle('')
       setNotice('Task updated.')
     } catch (caught) {
       setError(getErrorMessage(caught))
@@ -219,6 +239,7 @@ export function TaskLists() {
   async function handleToggleItem(item: TaskItem) {
     setBusy(true)
     setError(null)
+    setNotice(null)
     try {
       await updateTaskItem(item.id, { is_completed: !item.is_completed })
       applyItem(item.id, (current) => ({ ...current, is_completed: !current.is_completed }))
@@ -298,13 +319,21 @@ export function TaskLists() {
                       <button type="submit" disabled={busy} aria-label="Save list name" className="rounded-lg bg-emerald-600 px-2 text-white">
                         <Check className="h-4 w-4" aria-hidden="true" />
                       </button>
-                      <button type="button" onClick={() => setEditingListId(null)} aria-label="Cancel rename" className="rounded-lg border px-2 text-slate-600">
+                      <button type="button" onClick={() => { setEditingListId(null); setEditingListName('') }} aria-label="Cancel rename" className="rounded-lg border px-2 text-slate-600">
                         <X className="h-4 w-4" aria-hidden="true" />
                       </button>
                     </form>
                   ) : (
                     <div className="flex items-center gap-2">
-                      <button type="button" onClick={() => setSelectedListId(list.id)} className="min-w-0 flex-1 text-left">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedListId(list.id)
+                          setEditingItemId(null)
+                          setEditingItemTitle('')
+                        }}
+                        className="min-w-0 flex-1 text-left"
+                      >
                         <span className="block truncate text-sm font-bold text-slate-900">{list.name}</span>
                         <span className="mt-1 block text-xs text-slate-500">
                           {openCount} open · {list.items.length} total
@@ -433,7 +462,7 @@ export function TaskLists() {
                           <button type="submit" disabled={busy} aria-label="Save task" className="rounded-lg bg-emerald-600 px-2 text-white">
                             <Check className="h-4 w-4" aria-hidden="true" />
                           </button>
-                          <button type="button" onClick={() => setEditingItemId(null)} aria-label="Cancel edit" className="rounded-lg border px-2 text-slate-600">
+                          <button type="button" onClick={() => { setEditingItemId(null); setEditingItemTitle('') }} aria-label="Cancel edit" className="rounded-lg border px-2 text-slate-600">
                             <X className="h-4 w-4" aria-hidden="true" />
                           </button>
                         </form>

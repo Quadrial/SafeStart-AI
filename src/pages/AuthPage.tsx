@@ -4,6 +4,7 @@ import type { FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { FeedbackNotice, LoadingState } from '../components/UiStates'
 import { getFriendlyAuthError, useAuth } from '../contexts/auth'
+import { useTheme } from '../contexts/theme'
 
 const PASSWORD_CHECKS = [
   { label: 'At least 8 characters', test: (password: string) => password.length >= 8 },
@@ -18,6 +19,7 @@ const PASSWORD_CHECKS = [
 
 export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
   const { configured, loading, user, sessionError, signIn, signUp } = useAuth()
+  const { isDark } = useTheme()
   const navigate = useNavigate()
   const location = useLocation()
   const confirmationDialogRef = useRef<HTMLDialogElement>(null)
@@ -77,7 +79,9 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
       if (mode === 'login') {
         await signIn(normalizedEmail, password)
         const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname
-        navigate(from && from.startsWith('/') ? from : '/', { replace: true })
+        const safeTarget =
+          from && from.startsWith('/') && !from.startsWith('//') ? from : '/'
+        navigate(safeTarget, { replace: true })
       } else {
         const needsEmailConfirmation = await signUp(normalizedEmail, password)
         if (needsEmailConfirmation) {
@@ -113,7 +117,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
           <div className="px-5 py-6 sm:px-8 sm:py-8">
             <div className="mb-6 text-center">
               <img
-                src="/sslogo.png"
+                src={isDark ? '/sslogo-dark.png' : '/sslogo.png'}
                 alt="Ghana Manganese Company Limited SafeStart"
                 className="mx-auto h-auto max-h-20 w-full max-w-[235px] object-contain"
               />

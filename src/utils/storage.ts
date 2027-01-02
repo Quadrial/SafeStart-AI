@@ -1,8 +1,6 @@
 import { summarizeAssessmentHazards } from '../data/riskMatrixRules'
-import { SAMPLE_ASSESSMENTS } from '../data/sampleAssessments'
 import type { AssessmentDraft, TakeFiveAssessment } from '../types'
 
-const ASSESSMENTS_KEY = 'safestart_ai_assessments_v1'
 const DRAFT_KEY = 'safestart_ai_draft_v1'
 let storageUserId: string | null = null
 
@@ -26,83 +24,6 @@ export function recalculateAssessment(assessment: TakeFiveAssessment): TakeFiveA
     highestConfirmedScore: summary.highestConfirmedScore,
     stopWorkTriggered: summary.stopWorkTriggered,
   }
-}
-
-export function loadAssessments(): TakeFiveAssessment[] {
-  try {
-    const key = getUserStorageKey(ASSESSMENTS_KEY)
-    const raw = window.localStorage.getItem(key)
-    if (!raw) {
-      window.localStorage.setItem(key, JSON.stringify(SAMPLE_ASSESSMENTS))
-      return SAMPLE_ASSESSMENTS.map(recalculateAssessment)
-    }
-
-    const parsed = JSON.parse(raw) as unknown
-    if (!Array.isArray(parsed)) {
-      window.localStorage.setItem(key, JSON.stringify(SAMPLE_ASSESSMENTS))
-      return SAMPLE_ASSESSMENTS.map(recalculateAssessment)
-    }
-
-    return (parsed as TakeFiveAssessment[]).map(recalculateAssessment)
-  } catch {
-    return SAMPLE_ASSESSMENTS.map(recalculateAssessment)
-  }
-}
-
-export function saveAssessments(items: TakeFiveAssessment[]): boolean {
-  try {
-    window.localStorage.setItem(getUserStorageKey(ASSESSMENTS_KEY), JSON.stringify(items))
-    return true
-  } catch {
-    // Fallback if quota is exceeded by large base64 photos: strip older photos and retry
-    try {
-      const trimmed = items.map((item, idx) =>
-        idx >= 3 && item.photoDataUrl ? { ...item, photoDataUrl: undefined } : item,
-      )
-      window.localStorage.setItem(getUserStorageKey(ASSESSMENTS_KEY), JSON.stringify(trimmed))
-      return true
-    } catch {
-      return false
-    }
-  }
-}
-
-export function getAssessmentById(id: string): TakeFiveAssessment | undefined {
-  return loadAssessments().find((item) => item.id === id)
-}
-
-export function upsertAssessment(item: TakeFiveAssessment): TakeFiveAssessment[] {
-  const normalized = recalculateAssessment(item)
-  const existing = loadAssessments()
-  const idx = existing.findIndex((entry) => entry.id === normalized.id)
-  const next =
-    idx >= 0
-      ? existing.map((entry, i) => (i === idx ? normalized : entry))
-      : [normalized, ...existing]
-  saveAssessments(next)
-  return next
-}
-
-export function mergeAssessments(incoming: TakeFiveAssessment[]): TakeFiveAssessment[] {
-  const existing = loadAssessments()
-  const byId = new Map<string, TakeFiveAssessment>()
-  for (const item of existing) {
-    byId.set(item.id, item)
-  }
-  for (const item of incoming) {
-    byId.set(item.id, recalculateAssessment(item))
-  }
-  const merged = Array.from(byId.values()).sort(
-    (a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime(),
-  )
-  saveAssessments(merged)
-  return merged
-}
-
-export function resetToSampleAssessments(): TakeFiveAssessment[] {
-  const seeded = SAMPLE_ASSESSMENTS.map(recalculateAssessment)
-  saveAssessments(seeded)
-  return seeded
 }
 
 export function saveDraft(draft: AssessmentDraft): void {
@@ -137,9 +58,18 @@ export function clearDraft(): void {
   }
 }
 
-export function generateReferenceCode(existingCount: number): string {
-  const num = 1001 + existingCount
-  return `GMC-TF-${num}`
+export function generateReferenceCode(existingItems: TakeFiveAssessment[] = []): string {
+  let maxNumber = 1000
+  for (const item of existingItems) {
+    const match = /(\d+)$/.exec(item.referenceCode)
+    if (match) {
+      const parsed = Number.parseInt(match[1], 10)
+      if (Number.isFinite(parsed) && parsed > maxNumber) {
+        maxNumber = parsed
+      }
+    }
+  }
+  return `GMC-TF-${maxNumber + 1}`
 }
 
 export function formatDuration(seconds: number): string {

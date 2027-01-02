@@ -90,16 +90,19 @@ export interface TakeFiveAssessment {
   crewLead: string
   notes: string
   selectedCategories: HazardCategory[]
+  promptResponses?: Partial<Record<HazardCategory, PromptResponse>>
   photoDataUrl?: string
   photoFileName?: string
   hazards: HazardItem[]
   controls: HierarchyControls
   controlsSource: 'gemini' | 'library'
   toolboxTalk: ToolboxTalk
+  aiSummary?: string
   status: AssessmentStatus
   highestConfirmedLevel: RiskLevel | null
   highestConfirmedScore: number
   stopWorkTriggered: boolean
+  stopWorkAcknowledged?: boolean
   supervisorName?: string
   approvedAt?: string
   startedAt: string

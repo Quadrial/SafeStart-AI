@@ -55,9 +55,9 @@ The following UI improvements must strengthen SafeStart AI's core safety outcome
 ## Phase 3: Add Functionalities & AI Integration
 - [x] Implement deterministic `riskMatrixRules.ts` (`likelihood × severity`: `1–4` Low, `5–9` Medium, `10–16` High, `17–25` Critical) and block blank-form submissions in `NewTakeFive.tsx`.
 - [x] Wire `storage.ts` (`localStorage`) and seed `sampleAssessments.ts` on first load so Dashboard KPIs and `/reports` update live.
-- [ ] Wire `geminiService.js` **Photo Hazard Scan**: convert uploaded image to Base64, send with task/location context via `@google/genai`, and return structured JSON (`title`, `category`, `suggestedLikelihood`, `suggestedSeverity`, `reason`).
-- [ ] Wire `geminiService.js` **Controls & Toolbox Talk Generator**: ground system prompt in Ghana Minerals & Mining Regulations (**L.I. 2182**), **ISO 45001**, and **Hierarchy of Controls**; add `try/catch` fallback to `hazardLibrary.js` if the API key is missing or rate-limited.
-- [ ] Wire `pdfExport.js` (`jspdf`) to generate a signed Take Five PDF report and `csvParser.js` (`papaparse`) to import historical inspection CSVs on `/reports`.
+- [x] Wire `geminiService.ts` **Photo Hazard Scan**: convert uploaded image to Base64, send with task/location context via `@google/genai`, and return structured JSON (`title`, `category`, `suggestedLikelihood`, `suggestedSeverity`, `reason`).
+- [x] Wire `geminiService.ts` **Controls & Toolbox Talk Generator**: ground system prompt in Ghana Minerals & Mining Regulations (**L.I. 2182**), **ISO 45001**, and **Hierarchy of Controls**; add `try/catch` fallback to `hazardLibrary.ts` if the API key is missing or rate-limited.
+- [x] Wire `pdfExport.ts` (`jspdf`) to generate a signed Take Five PDF report and `csvParser.ts` (`papaparse`) to import historical inspection CSVs on `/reports`.
 
 ## Phase 4: Demo Prep & Deployment
 - [ ] Test the full **tyre changing near a haul road** scenario end-to-end on mobile (confirm hazards → Stop-Work flag → Toolbox Talk → Supervisor Approve → PDF export).
@@ -69,5 +69,5 @@ The following UI improvements must strengthen SafeStart AI's core safety outcome
 - [x] **Strict Personal Data Isolation:** Enable Supabase RLS policies for list and item reads/writes/deletes, validating item ownership through its parent list.
 - [x] **List and Item Management:** Support list create/rename/delete and item add/edit/complete/reopen/delete, confirmation before deletion, filters, and open-item counts.
 - [x] **Personal Take Five Options:** Allow authenticated users to add, edit, and delete private departments, locations, and quick hazard prompts, protected by Supabase RLS. Custom prompt hazards start pending at 3×3 and require human review against the task's actual conditions.
-- [ ] **Safety Assessment Sync:** Migrate Take Five assessments and drafts from `localStorage` to account-owned server storage for multi-device access.
+- [x] **Safety Assessment Sync:** Migrate Take Five assessments and AI prompt/reply logs from `localStorage` to account-owned Supabase PostgreSQL (`take_five_assessments` & `ai_prompt_logs`) and remove demo seeding.
 - [ ] **Department Roles & Access:** Define and enforce supervisor/H&S department-level access to assessments. Until role policies exist, assessment access remains personal/local and no cross-user supervisor access is granted.

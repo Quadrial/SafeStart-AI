@@ -1,4 +1,4 @@
-import { AlertTriangle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2 } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 
 interface ConfirmDialogProps {
@@ -6,6 +6,7 @@ interface ConfirmDialogProps {
   title: string
   description: string
   confirmLabel: string
+  tone?: 'danger' | 'approve'
   busy?: boolean
   onConfirm: () => void
   onCancel: () => void
@@ -16,11 +17,13 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel,
+  tone = 'danger',
   busy = false,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
+  const isApprove = tone === 'approve'
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -40,12 +43,20 @@ export function ConfirmDialog({
         event.preventDefault()
         if (!busy) onCancel()
       }}
-      className="w-[calc(100%-2rem)] max-w-md rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/45"
+      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/45"
     >
       <div className="p-5 sm:p-6">
         <div className="flex items-start gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-50 text-red-700">
-            <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+          <span
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
+              isApprove ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'
+            }`}
+          >
+            {isApprove ? (
+              <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+            ) : (
+              <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+            )}
           </span>
           <div className="min-w-0">
             <h2 id="confirm-dialog-title" className="text-base font-bold">
@@ -70,9 +81,13 @@ export function ConfirmDialog({
             type="button"
             disabled={busy}
             onClick={onConfirm}
-            className="min-h-11 rounded-lg bg-red-700 px-4 text-sm font-bold text-white hover:bg-red-800 disabled:opacity-60"
+            className={`min-h-11 rounded-lg px-4 text-sm font-bold text-white disabled:opacity-60 ${
+              isApprove
+                ? 'bg-emerald-600 hover:bg-emerald-700'
+                : 'bg-red-700 hover:bg-red-800'
+            }`}
           >
-            {busy ? 'Deleting…' : confirmLabel}
+            {busy ? (isApprove ? 'Approving…' : 'Deleting…') : confirmLabel}
           </button>
         </div>
       </div>

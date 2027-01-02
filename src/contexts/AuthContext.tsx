@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { isSupabaseConfigured, supabase } from '../services/supabase'
 import { setStorageUserId } from '../utils/storage'
 import { AuthContext, getFriendlyAuthError } from './auth'
-import type { AuthContextValue } from './auth'
+import type { AuthContextValue, UserProfileData } from './auth'
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
@@ -67,6 +67,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!supabase) throw new Error('Supabase is not configured. Add the required VITE_SUPABASE_* values.')
         const { error } = await supabase.auth.signOut()
         if (error) throw error
+      },
+      async updateProfile(profile: UserProfileData) {
+        if (!supabase) throw new Error('Supabase is not configured. Add the required VITE_SUPABASE_* values.')
+        const firstName = profile.firstName.trim()
+        const lastName = profile.lastName.trim()
+        const fullName = [firstName, lastName].filter(Boolean).join(' ')
+        const { data, error } = await supabase.auth.updateUser({
+          data: {
+            first_name: firstName,
+            last_name: lastName,
+            full_name: fullName,
+            job_title: profile.jobTitle.trim(),
+            department: profile.department.trim(),
+            employee_id: profile.employeeId.trim(),
+          },
+        })
+        if (error) throw error
+        if (data.user) setUser(data.user)
       },
     }),
     [user, loading, sessionError],

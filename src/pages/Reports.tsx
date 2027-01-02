@@ -1,23 +1,57 @@
-import { FileDown, RotateCcw, Search, Upload } from 'lucide-react'
-import { useMemo, useRef, useState } from 'react'
+import { Download, FileDown, LoaderCircle, Search, Trash2, Upload } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
 import { Link } from 'react-router-dom'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { RiskBadge, StatusBadge } from '../components/RiskBadge'
 import { EmptyState, FeedbackNotice, LoadingState } from '../components/UiStates'
 import { SITE_LOCATIONS } from '../data/hazardLibrary'
+import {
+  deleteAssessmentFromDb,
+  fetchAssessmentsFromDb,
+  saveAssessmentsBatchToDb,
+} from '../services/assessmentService'
 import type { RiskLevel, SiteLocation, TakeFiveAssessment } from '../types'
-import { parseInspectionsCsv } from '../utils/csvParser'
-import { exportAssessmentPdf } from '../utils/pdfExport'
-import { loadAssessments, mergeAssessments, resetToSampleAssessments } from '../utils/storage'
 
 export function Reports() {
   const csvInputRef = useRef<HTMLInputElement>(null)
-  const [assessments, setAssessments] = useState<TakeFiveAssessment[]>(() => loadAssessments())
+  const [assessments, setAssessments] = useState<TakeFiveAssessment[]>([])
+  const [loading, setLoading] = useState(true)
   const [query, setQuery] = useState('')
   const [riskFilter, setRiskFilter] = useState<'All' | RiskLevel>('All')
   const [locationFilter, setLocationFilter] = useState<'All' | SiteLocation>('All')
-  const [notice, setNotice] = useState<string | null>(null)
+  const [notice, setNotice] = useState<{
+    kind: 'success' | 'warning' | 'error'
+    title: string
+    message: string
+  } | null>(null)
   const [csvLoading, setCsvLoading] = useState(false)
+  const [exportingId, setExportingId] = useState<string | null>(null)
+  const [itemToDelete, setItemToDelete] = useState<TakeFiveAssessment | null>(null)
+  const [deleting, setDeleting] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    void fetchAssessmentsFromDb()
+      .then((rows) => {
+        if (active) setAssessments(rows)
+      })
+      .catch((caught: unknown) => {
+        if (active) {
+          setNotice({
+            kind: 'error',
+            title: 'Could not load assessments',
+            message: caught instanceof Error ? caught.message : 'Unable to reach database.',
+          })
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -33,10 +67,14 @@ export function Reports() {
       return matchesQuery && matchesRisk && matchesLocation
     })
   }, [assessments, query, riskFilter, locationFilter])
+
   const reportLocations = useMemo(
     () =>
       Array.from(
-        new Set([...SITE_LOCATIONS.map((site) => site.id), ...assessments.map((item) => item.location)]),
+        new Set([
+          ...SITE_LOCATIONS.map((site) => site.id),
+          ...assessments.map((item) => item.location),
+        ]),
       ),
     [assessments],
   )
@@ -48,35 +86,82 @@ export function Reports() {
     setCsvLoading(true)
     setNotice(null)
     try {
-      const result = await parseInspectionsCsv(file)
+      const { parseInspectionsCsv } = await import('../utils/csvParser')
+      const result = await parseInspectionsCsv(file, assessments)
       if (result.assessments.length > 0) {
-        const merged = mergeAssessments(result.assessments)
-        setAssessments(merged)
-        setNotice(`Imported ${result.assessments.length} assessment(s) from ${file.name}.`)
+        const saved = await saveAssessmentsBatchToDb(result.assessments)
+        const refreshed = await fetchAssessmentsFromDb()
+        setAssessments(refreshed)
+        setNotice({
+          kind: result.errors.length > 0 ? 'warning' : 'success',
+          title: 'CSV imported to database',
+          message:
+            result.errors.length > 0
+              ? `Saved ${saved.length} assessment(s) from ${file.name}. (${result.errors.length} row notice(s): ${result.errors[0]})`
+              : `Saved ${saved.length} assessment(s) from ${file.name}.`,
+        })
       } else {
-        setNotice(result.errors[0] ?? 'No valid rows found in CSV.')
+        setNotice({
+          kind: 'warning',
+          title: 'CSV import skipped',
+          message: result.errors[0] ?? 'No valid rows found in CSV.',
+        })
       }
+    } catch (err) {
+      setNotice({
+        kind: 'error',
+        title: 'CSV import failed',
+        message: err instanceof Error ? err.message : 'Unable to parse or save CSV rows.',
+      })
     } finally {
       setCsvLoading(false)
     }
   }
 
-  function handleExportRow(item: TakeFiveAssessment) {
+  async function handleExportRow(item: TakeFiveAssessment) {
+    setExportingId(item.id)
     try {
-      exportAssessmentPdf(item)
-      setNotice(`Exported PDF for ${item.referenceCode}.`)
+      const { exportAssessmentPdf } = await import('../utils/pdfExport')
+      await exportAssessmentPdf(item)
+      setNotice({
+        kind: 'success',
+        title: 'PDF exported',
+        message: `Exported PDF for ${item.referenceCode}.`,
+      })
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'PDF export will be wired in Phase 3.')
+      setNotice({
+        kind: 'warning',
+        title: 'PDF export failed',
+        message: err instanceof Error ? err.message : 'Unable to generate PDF.',
+      })
+    } finally {
+      setExportingId(null)
     }
   }
 
-  function handleResetDemo() {
-    const seeded = resetToSampleAssessments()
-    setAssessments(seeded)
-    setQuery('')
-    setRiskFilter('All')
-    setLocationFilter('All')
-    setNotice('Restored GMC Nsuta sample assessments.')
+  async function handleConfirmDelete() {
+    if (!itemToDelete) return
+    setDeleting(true)
+    setNotice(null)
+    try {
+      await deleteAssessmentFromDb(itemToDelete.id)
+      setAssessments((prev) => prev.filter((item) => item.id !== itemToDelete.id))
+      setNotice({
+        kind: 'success',
+        title: 'Assessment deleted',
+        message: `Removed ${itemToDelete.referenceCode} and its AI prompt logs.`,
+      })
+      setItemToDelete(null)
+    } catch (err) {
+      setNotice({
+        kind: 'error',
+        title: 'Delete failed',
+        message: err instanceof Error ? err.message : 'Unable to delete assessment.',
+      })
+      setItemToDelete(null)
+    } finally {
+      setDeleting(false)
+    }
   }
 
   return (
@@ -87,7 +172,7 @@ export function Reports() {
             Assessment Reports &amp; Archive
           </h1>
           <p className="mt-1 text-xs text-slate-600 sm:text-sm">
-            Showing {filtered.length} of {assessments.length} Take Five records saved locally.
+            Showing {filtered.length} of {assessments.length} Take Five records saved in your database.
           </p>
         </div>
 
@@ -102,11 +187,15 @@ export function Reports() {
           </button>
           <button
             type="button"
-            onClick={handleResetDemo}
+            onClick={() => {
+              void import('../utils/csvParser').then(({ downloadCsvTemplate }) =>
+                downloadCsvTemplate(),
+              )
+            }}
             className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:text-sm"
           >
-            <RotateCcw className="h-4 w-4 shrink-0" aria-hidden="true" />
-            Reset Demo
+            <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+            CSV Template
           </button>
           <input
             ref={csvInputRef}
@@ -119,15 +208,12 @@ export function Reports() {
       </div>
 
       {notice ? (
-        <FeedbackNotice
-          kind={notice.toLowerCase().includes('imported') || notice.toLowerCase().includes('exported') ? 'success' : 'warning'}
-          title="Report action"
-        >
-          {notice}
+        <FeedbackNotice kind={notice.kind} title={notice.title}>
+          {notice.message}
         </FeedbackNotice>
       ) : null}
 
-      {csvLoading ? <LoadingState label="Importing inspection CSV..." /> : null}
+      {csvLoading ? <LoadingState label="Importing inspection CSV into Supabase..." /> : null}
 
       {/* Search & Filters */}
       <div className="grid grid-cols-1 gap-2.5 rounded-xl border border-slate-200 bg-white p-3 sm:grid-cols-2 sm:p-4 lg:grid-cols-4">
@@ -173,11 +259,16 @@ export function Reports() {
         </select>
       </div>
 
-      {/* Empty State */}
-      {filtered.length === 0 ? (
+      {loading ? (
+        <LoadingState label="Loading reports from Supabase..." />
+      ) : filtered.length === 0 ? (
         <EmptyState
-          title="No assessments match your filters"
-          description="Try clearing the search or risk/location filter."
+          title={assessments.length === 0 ? 'No saved reports yet' : 'No assessments match your filters'}
+          description={
+            assessments.length === 0
+              ? 'Complete a Take Five assessment or import a CSV to populate your archive.'
+              : 'Try clearing the search or risk/location filter.'
+          }
         />
       ) : (
         <>
@@ -211,7 +302,7 @@ export function Reports() {
                   {item.location} · {item.equipment} · {item.crewLead}
                 </p>
 
-                <div className="mt-3 grid grid-cols-2 gap-2">
+                <div className="mt-3 grid grid-cols-3 gap-2">
                   <Link
                     to={`/assessments/${item.id}`}
                     className="inline-flex min-h-10 items-center justify-center rounded-lg bg-gmc-dark px-3 text-xs font-semibold text-white hover:bg-black"
@@ -220,11 +311,25 @@ export function Reports() {
                   </Link>
                   <button
                     type="button"
-                    onClick={() => handleExportRow(item)}
-                    className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    disabled={exportingId === item.id}
+                    onClick={() => void handleExportRow(item)}
+                    className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
                   >
-                    <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
-                    PDF
+                    {exportingId === item.id ? (
+                      <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    {exportingId === item.id ? 'Wait' : 'PDF'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setItemToDelete(item)}
+                    aria-label={`Delete ${item.referenceCode}`}
+                    className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 text-xs font-semibold text-red-700 hover:bg-red-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Delete
                   </button>
                 </div>
               </li>
@@ -280,14 +385,30 @@ export function Reports() {
                       <StatusBadge status={item.status} />
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => handleExportRow(item)}
-                        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-                      >
-                        <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
-                        PDF
-                      </button>
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={exportingId === item.id}
+                          onClick={() => void handleExportRow(item)}
+                          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60"
+                        >
+                          {exportingId === item.id ? (
+                            <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                          ) : (
+                            <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                          {exportingId === item.id ? 'Exporting' : 'PDF'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setItemToDelete(item)}
+                          aria-label={`Delete ${item.referenceCode}`}
+                          title={`Delete ${item.referenceCode}`}
+                          className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg border border-red-200 bg-white text-red-700 hover:bg-red-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -296,6 +417,18 @@ export function Reports() {
           </div>
         </>
       )}
+
+      <ConfirmDialog
+        open={itemToDelete !== null}
+        title={`Delete ${itemToDelete?.referenceCode ?? 'assessment'}?`}
+        description="This permanently removes the assessment and all linked AI prompt/reply logs from your database."
+        confirmLabel="Delete Assessment"
+        busy={deleting}
+        onConfirm={() => void handleConfirmDelete()}
+        onCancel={() => {
+          if (!deleting) setItemToDelete(null)
+        }}
+      />
     </div>
   )
 }

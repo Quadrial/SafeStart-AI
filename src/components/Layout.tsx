@@ -4,14 +4,18 @@ import {
   LayoutDashboard,
   ListChecks,
   LogOut,
+  Moon,
   PlusCircle,
   ShieldCheck,
+  Sun,
 } from 'lucide-react'
 import { useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { useAuth } from '../contexts/auth'
+import { getUserDisplayFirstName, getUserInitials, useAuth } from '../contexts/auth'
+import { useTheme } from '../contexts/theme'
 import { isGeminiConfigured } from '../services/geminiService'
 import { AdvisoryBanner } from './AdvisoryBanner'
+import { ProfileModal } from './ProfileModal'
 
 const NAV_ITEMS = [
   { to: '/', label: 'Dashboard', shortLabel: 'Home', icon: LayoutDashboard, end: true },
@@ -32,14 +36,18 @@ function getPageTitle(pathname: string): string {
 export function Layout() {
   const { pathname } = useLocation()
   const { user, signOut } = useAuth()
+  const { isDark, toggleTheme } = useTheme()
   const [logoutError, setLogoutError] = useState<string | null>(null)
+  const [profileOpen, setProfileOpen] = useState(false)
   const aiReady = isGeminiConfigured()
   const pageTitle = getPageTitle(pathname)
+  const firstName = getUserDisplayFirstName(user)
+  const initials = getUserInitials(user)
 
   return (
-    <div className="flex min-h-screen w-full bg-[#f4f5f7] text-slate-900">
+    <div className="flex min-h-screen w-full bg-[#f4f5f7] text-slate-900 dark:bg-[#0f1419] dark:text-slate-100">
       {/* Desktop Left Sidebar */}
-      <aside className="hidden w-60 shrink-0 flex-col bg-gmc-dark text-white lg:flex xl:w-64">
+      <aside className="hidden w-60 shrink-0 flex-col bg-gmc-dark text-white dark:border-r dark:border-white/10 dark:bg-[#141a21] lg:flex xl:w-64">
         <div className="sticky top-0 flex h-screen flex-col">
           <div className="border-b border-white/10 px-4 py-4">
             <NavLink
@@ -101,7 +109,7 @@ export function Layout() {
               className="flex shrink-0 items-center justify-center lg:hidden"
             >
               <img
-                src="/sslogo.png"
+                src={isDark ? '/sslogo-dark.png' : '/sslogo.png'}
                 alt="GMC SafeStart"
                 className="h-8 w-auto object-contain"
               />
@@ -114,27 +122,52 @@ export function Layout() {
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[11px] font-medium ring-1 ring-inset sm:px-2.5 sm:text-xs ${
+              className={`hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset md:inline-flex ${
                 aiReady
                   ? 'bg-emerald-50 text-emerald-700 ring-emerald-600/20'
                   : 'bg-slate-100 text-slate-700 ring-slate-500/20'
               }`}
               title={
                 aiReady
-                  ? 'VITE_GEMINI_API_KEY configured for live AI scanning'
-                  : 'Offline/fallback library mode active until VITE_GEMINI_API_KEY is added'
+                  ? 'Gemini AI analysis is connected'
+                  : 'Running built-in safety rules (connect Gemini API key to enable live AI)'
               }
             >
               <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span className="hidden min-[390px]:inline">
-                {aiReady ? 'Gemini Live' : 'Rules Fallback'}
+              <span>{aiReady ? 'AI Ready' : 'Standard Mode'}</span>
+            </span>
+
+            {/* Light / Dark Mode Toggle */}
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 transition-colors hover:bg-slate-50"
+            >
+              {isDark ? (
+                <Sun className="h-4 w-4 text-amber-400" aria-hidden="true" />
+              ) : (
+                <Moon className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
+
+            {/* User Profile Button (First Name + Initials Popup) */}
+            <button
+              type="button"
+              onClick={() => setProfileOpen(true)}
+              aria-label={`Open profile for ${firstName}`}
+              title={`Edit profile (${user?.email ?? firstName})`}
+              className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-50 sm:pr-3"
+            >
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gmc-navy text-[11px] font-bold text-white">
+                {initials}
               </span>
-            </span>
-            <span className="hidden max-w-36 truncate text-xs text-slate-600 xl:inline" title={user?.email}>
-              {user?.email}
-            </span>
+              <span className="hidden max-w-28 truncate sm:inline">{firstName}</span>
+            </button>
+
             <button
               type="button"
               onClick={() => {
@@ -199,6 +232,8 @@ export function Layout() {
           ))}
         </div>
       </nav>
+
+      {profileOpen ? <ProfileModal onClose={() => setProfileOpen(false)} /> : null}
     </div>
   )
 }

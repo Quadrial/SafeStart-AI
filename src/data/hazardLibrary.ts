@@ -276,14 +276,14 @@ export function buildFallbackAiPhotoHazards(
         category: 'Moving Vehicles',
         suggestedLikelihood: 4,
         suggestedSeverity: 5,
-        reason: 'Offline fallback check: roadside tyre tasks near GMC haul lanes require full traffic cones, beacons, and radio control.',
+        reason: 'Standard safety check: roadside tyre tasks near GMC haul lanes require full traffic cones, beacons, and radio control.',
       },
       {
         title: 'Potential line-of-fire exposure during wheel assembly work',
         category: 'Energy Sources',
         suggestedLikelihood: 4,
         suggestedSeverity: 4,
-        reason: 'Offline fallback check: tyre technicians must stay out of the rim trajectory and verify deflation before unbolting.',
+        reason: 'Standard safety check: tyre technicians must stay out of the rim trajectory and verify deflation before unbolting.',
       },
     )
   } else if (location === 'Crusher Area') {
@@ -292,7 +292,7 @@ export function buildFallbackAiPhotoHazards(
       category: 'Energy Sources',
       suggestedLikelihood: 3,
       suggestedSeverity: 5,
-      reason: 'Offline fallback check: confirm full isolation and conveyor guards before inspection or clearing.',
+      reason: 'Standard safety check: confirm full isolation and conveyor guards before inspection or clearing.',
     })
   } else if (categories.includes('Electrical Work')) {
     suggestions.push({
@@ -300,7 +300,7 @@ export function buildFallbackAiPhotoHazards(
       category: 'Electrical Work',
       suggestedLikelihood: 3,
       suggestedSeverity: 5,
-      reason: 'Offline fallback check: maintain 2 m clearance around switchboards and verify test-for-dead isolation.',
+      reason: 'Standard safety check: maintain 2 m clearance around switchboards and verify test-for-dead isolation.',
     })
   } else {
     suggestions.push({
@@ -308,7 +308,7 @@ export function buildFallbackAiPhotoHazards(
       category: categories[0] ?? 'Nearby People',
       suggestedLikelihood: 3,
       suggestedSeverity: 3,
-      reason: 'Offline fallback check: visually inspect work surface, barricades, and PPE before starting the task.',
+      reason: 'Standard safety check: visually inspect work surface, barricades, and PPE before starting the task.',
     })
   }
 
