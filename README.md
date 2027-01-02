@@ -32,7 +32,7 @@ SafeStart AI combines a deterministic **5×5 Risk Matrix** (grounded in Ghana's 
 
 **Next Up**
 - Run `supabase/migrations/202701020001_rls_and_integrity_hardening.sql` in the Supabase SQL Editor.
-- End-to-end mobile scenario testing (hauling-road tyre change → Stop-Work → Regenerate → Approve → PDF), Vercel deployment, and backup demo video.
+- End-to-end mobile scenario testing (hauling-road tyre change → Stop-Work → Regenerate → Approve → PDF), Netlify deployment, and backup demo video.
 - Optional Phase 5 follow-ups: sync Take Five assessments to Supabase Postgres and define supervisor/department roles.
 
 ---
@@ -44,7 +44,7 @@ SafeStart AI combines a deterministic **5×5 Risk Matrix** (grounded in Ghana's 
 | **15 Jan 2027** | Complete hazard library, fixed 5×5 risk matrix, responsive frontend layout, and sample task scenarios. | Complete |
 | **05 Feb 2027** | Integrate guided Take Five, Gemini photo hazard scan, Controls & Toolbox Talk generator, and `localStorage` persistence. | Complete |
 | **26 Feb 2027** | Add supervisor approval flow, signed PDF report export, CSV upload, and run structured scenario/usability testing. | In Progress *(features built; structured testing next)* |
-| **18 Mar 2027** | Fix bugs from testing, add API fallbacks, deploy final live build on Vercel, and record backup demo video. | In Progress *(API fallbacks done; deploy & video next)* |
+| **18 Mar 2027** | Fix bugs from testing, add API fallbacks, deploy final live build on Netlify, and record backup demo video. | In Progress *(API fallbacks done; deploy & video next)* |
 
 ---
 

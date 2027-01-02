@@ -74,8 +74,11 @@ export function generateReferenceCode(existingItems: TakeFiveAssessment[] = []):
 
 export function formatDuration(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds <= 0) return '—'
-  const mins = Math.floor(seconds / 60)
-  const secs = seconds % 60
+  const rounded = Math.round(seconds)
+  const hours = Math.floor(rounded / 3600)
+  const mins = Math.floor((rounded % 3600) / 60)
+  const secs = rounded % 60
+  if (hours > 0) return `${hours}h ${mins}m`
   if (mins === 0) return `${secs}s`
   return `${mins}m ${secs.toString().padStart(2, '0')}s`
 }

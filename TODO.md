@@ -61,7 +61,7 @@ The following UI improvements must strengthen SafeStart AI's core safety outcome
 
 ## Phase 4: Demo Prep & Deployment
 - [ ] Test the full **tyre changing near a haul road** scenario end-to-end on mobile (confirm hazards → Stop-Work flag → Toolbox Talk → Supervisor Approve → PDF export).
-- [ ] Push to GitHub and deploy live on **Vercel** with `VITE_GEMINI_API_KEY` set in Environment Variables.
+- [ ] Push to GitHub and deploy live on **Netlify** with `VITE_GEMINI_API_KEY` set in Environment Variables.
 
 ## Phase 5: Server-Side Persistence & Authentication
 - [x] **Authentication & Sessions:** Add Supabase email/password sign-up, login, persistent sessions, logout, protected application routes, and clear validation/authentication errors.

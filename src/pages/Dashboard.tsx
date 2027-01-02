@@ -60,8 +60,13 @@ export function Dashboard() {
         (a.highestConfirmedLevel === 'High' || a.highestConfirmedLevel === 'Critical'),
     ).length
     const pendingApproval = assessments.filter((a) => a.status !== 'Approved').length
-    const totalDuration = assessments.reduce((sum, a) => sum + a.completionDurationSeconds, 0)
-    const avgDuration = assessments.length > 0 ? Math.round(totalDuration / assessments.length) : 0
+    const validDurations = assessments
+      .map((a) => a.completionDurationSeconds)
+      .filter((seconds) => Number.isFinite(seconds) && seconds > 0 && seconds <= 3600)
+    const avgDuration =
+      validDurations.length > 0
+        ? Math.round(validDurations.reduce((sum, s) => sum + s, 0) / validDurations.length)
+        : 0
 
     return {
       total: assessments.length,
@@ -210,7 +215,7 @@ export function Dashboard() {
                 <Clock className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
               </div>
               <p className="mt-2 text-2xl font-bold text-slate-900 sm:text-3xl">
-                {stats.total > 0 ? formatDuration(stats.avgDuration) : '—'}
+                {stats.avgDuration > 0 ? formatDuration(stats.avgDuration) : '—'}
               </p>
               <p className="mt-1 text-[11px] text-slate-500">Fast toolbox cadence</p>
             </div>

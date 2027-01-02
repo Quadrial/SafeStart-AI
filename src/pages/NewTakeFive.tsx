@@ -87,7 +87,15 @@ export function NewTakeFive() {
 
   const initialDraft = loadDraft()
   const [step, setStep] = useState<1 | 2 | 3>(1)
-  const [startedAt] = useState<string>(() => initialDraft?.startedAt ?? new Date().toISOString())
+  const [startedAt] = useState<string>(() => {
+    const raw = initialDraft?.startedAt
+    const parsed = raw ? Date.parse(raw) : Number.NaN
+    const maxAgeMs = 2 * 60 * 60 * 1000 // Reset stale draft timer after 2 hours
+    if (!Number.isFinite(parsed) || Date.now() - parsed > maxAgeMs || parsed > Date.now()) {
+      return new Date().toISOString()
+    }
+    return raw as string
+  })
 
   const [department, setDepartment] = useState(initialDraft?.department ?? GMC_DEPARTMENTS[1])
   const [location, setLocation] = useState<SiteLocation>(initialDraft?.location ?? 'Haul Road')
@@ -607,9 +615,12 @@ export function NewTakeFive() {
       promptLogsToSave.push(generated.promptLog)
 
       const completedAt = new Date().toISOString()
+      const elapsedSeconds = Math.round(
+        (new Date(completedAt).getTime() - new Date(startedAt).getTime()) / 1000,
+      )
       const durationSeconds = Math.max(
         30,
-        Math.round((new Date(completedAt).getTime() - new Date(startedAt).getTime()) / 1000),
+        Math.min(3600, Number.isFinite(elapsedSeconds) ? elapsedSeconds : 30),
       )
       const summary = summarizeAssessmentHazards(allHazards, false)
 
